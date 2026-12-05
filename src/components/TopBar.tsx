@@ -17,12 +17,12 @@ const NAV_ITEMS: Array<{ id: ActiveTab; label: string }> = [
 
 export const TopBar: React.FC<TopBarProps> = ({ activeTab, onSelectTab, onOpenSettings }) => {
   return (
-    <header className="sticky top-0 z-30 border-b border-slate-800/90 bg-[#0B0F17]/95 backdrop-blur-md">
+    <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-md">
       <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-8 px-6 py-3.5">
         <button
           type="button"
           onClick={() => onSelectTab('room')}
-          className="font-display text-lg font-bold tracking-tight text-slate-50 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 rounded"
+          className="font-display text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 rounded"
         >
           Irshad V4
         </button>
@@ -35,15 +35,15 @@ export const TopBar: React.FC<TopBarProps> = ({ activeTab, onSelectTab, onOpenSe
                 key={item.id}
                 type="button"
                 onClick={() => onSelectTab(item.id)}
-                className={`relative py-1.5 text-sm font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 rounded ${
-                  isActive ? 'text-slate-50' : 'text-slate-400 hover:text-slate-200'
+                className={`relative py-1.5 text-sm font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 rounded ${
+                  isActive ? 'text-slate-950' : 'text-slate-500 hover:text-slate-900'
                 }`}
               >
                 {item.label}
                 {isActive && (
                   <span
                     aria-hidden="true"
-                    className="absolute inset-x-0 -bottom-[15px] h-0.5 bg-sky-400"
+                    className="absolute inset-x-0 -bottom-[15px] h-0.5 bg-sky-600"
                   />
                 )}
               </button>
@@ -55,7 +55,7 @@ export const TopBar: React.FC<TopBarProps> = ({ activeTab, onSelectTab, onOpenSe
           <button
             type="button"
             onClick={onOpenSettings}
-            className="rounded-lg bg-sky-500 px-4 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-sky-400 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B0F17]"
+            className="rounded-lg bg-sky-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-sky-700 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2 focus-visible:ring-offset-white"
           >
             API Keys & Setup
           </button>

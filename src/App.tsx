@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { OctagonAlert, RotateCcw } from 'lucide-react';
 import { FREE_OPENROUTER_MODELS, TRADING_AGENTS } from './data/agents';
 import type {
   AgentProfile,
@@ -15,9 +16,13 @@ import type {
   TradingSymbol,
 } from './types/trading';
 import {
+  assessCapitalSafety,
+  assessMarketSignalStrength,
+  computeEquityOrderSizing,
   computeTradeLevels,
   computeUnrealizedPnl,
   formatPrice,
+  formatUsdSigned,
   runQuantPreviewAnalysis,
 } from './utils/quantEngine';
 import { TopBar, type ActiveTab } from './components/TopBar';
@@ -56,9 +61,9 @@ const DEFAULT_SETTINGS: ApiSettings = {
   binanceApiKey: '',
   binanceApiSecret: '',
   venue: 'paper',
-  maxTradeUsdt: 250,
+  maxTradeUsdt: 4,
   autoCycleSeconds: 0,
-  paperStartingBalance: 25000,
+  paperStartingBalance: 20,
 };
 
 export default function App() {
@@ -92,16 +97,23 @@ export default function App() {
   const [debateMessages, setDebateMessages] = useState<DebateMessage[]>([]);
   const [trades, setTrades] = useState<TradeRecord[]>([]);
   const [isRunningCycle, setIsRunningCycle] = useState<boolean>(false);
+  const [isTradingHalted, setIsTradingHalted] = useState<boolean>(false);
   const [cycleNotice, setCycleNotice] = useState<string | null>(null);
   const [freeModels, setFreeModels] = useState<OpenRouterModelOption[]>(FREE_OPENROUTER_MODELS);
 
   const roundIndexRef = useRef(0);
   const tickersRef = useRef(tickers);
   tickersRef.current = tickers;
+  const technicalsRef = useRef(technicalsMap);
+  technicalsRef.current = technicalsMap;
   const debateRef = useRef(debateMessages);
   debateRef.current = debateMessages;
   const agentStatesRef = useRef(agentStates);
   agentStatesRef.current = agentStates;
+  const tradesRef = useRef(trades);
+  tradesRef.current = trades;
+  const isTradingHaltedRef = useRef(false);
+  const cycleAbortRef = useRef<AbortController | null>(null);
 
   const hasOpenRouterKey = Boolean(
     settings.openRouterKey.trim() || envStatus.hasServerOpenRouterKey
@@ -282,6 +294,74 @@ export default function App() {
     });
   }, [tickers]);
 
+  // Automatic Capital Preservation Circuit Breaker: disable auto-cycle if drawdown >= 5%
+  useEffect(() => {
+    if (settings.autoCycleSeconds <= 0 || settings.paperStartingBalance <= 0) return;
+    const realizedPnl = trades
+      .filter((t) => t.status === 'CLOSED')
+      .reduce((acc, t) => acc + t.realizedPnl, 0);
+    const unrealizedPnl = trades
+      .filter((t) => t.status === 'OPEN')
+      .reduce((acc, t) => acc + computeUnrealizedPnl(t, tickers), 0);
+    const currentEquity = settings.paperStartingBalance + realizedPnl + unrealizedPnl;
+    const drawdownPct = ((settings.paperStartingBalance - currentEquity) / settings.paperStartingBalance) * 100;
+    if (drawdownPct >= 5.0) {
+      setSettings((prev) => ({ ...prev, autoCycleSeconds: 0 }));
+      setCycleNotice(
+        `Capital Preservation Circuit Breaker: equity drawdown reached ${drawdownPct.toFixed(
+          2
+        )}%. Auto-cycle paused to protect remaining capital.`
+      );
+    }
+  }, [trades, tickers, settings.autoCycleSeconds, settings.paperStartingBalance]);
+
+  const getDeskCapitalMetrics = useCallback(() => {
+    const currentTrades = tradesRef.current;
+    const liveTickers = tickersRef.current;
+    const closedTrades = currentTrades.filter((t) => t.status === 'CLOSED');
+    const realizedPnl = closedTrades.reduce((acc, t) => acc + t.realizedPnl, 0);
+    const openTrades = currentTrades.filter((t) => t.status === 'OPEN');
+    const unrealizedPnl = openTrades.reduce(
+      (acc, t) => acc + computeUnrealizedPnl(t, liveTickers),
+      0
+    );
+    const activeExposure = openTrades.reduce((acc, t) => acc + t.notionalUsdt, 0);
+    const openRiskUsdt = openTrades.reduce((acc, t) => {
+      if (typeof t.riskUsdt === 'number') return acc + t.riskUsdt;
+      const slDistPct = t.entryPrice > 0 ? Math.abs(t.entryPrice - t.stopLossPrice) / t.entryPrice : 0.015;
+      return acc + t.notionalUsdt * slDistPct;
+    }, 0);
+
+    let consecutiveLosses = 0;
+    for (let i = closedTrades.length - 1; i >= 0; i -= 1) {
+      if (closedTrades[i].realizedPnl < 0) {
+        consecutiveLosses += 1;
+      } else {
+        break;
+      }
+    }
+
+    const currentEquity = settings.paperStartingBalance + realizedPnl + unrealizedPnl;
+    const availableEquity = Math.max(0, currentEquity - activeExposure);
+    const drawdownPct =
+      settings.paperStartingBalance > 0
+        ? Math.max(0, ((settings.paperStartingBalance - currentEquity) / settings.paperStartingBalance) * 100)
+        : 0;
+
+    return {
+      startingEquityUsd: settings.paperStartingBalance,
+      currentEquityUsd: currentEquity,
+      availableEquityUsd: availableEquity,
+      activeExposureUsd: activeExposure,
+      openRiskUsdt,
+      unrealizedPnlUsd: unrealizedPnl,
+      openPositionsCount: openTrades.length,
+      openSymbols: openTrades.map((t) => t.symbol),
+      consecutiveLosses,
+      drawdownPct,
+    };
+  }, [settings.paperStartingBalance]);
+
   const executeAgentTrade = useCallback(
     async (
       agent: AgentProfile,
@@ -291,14 +371,86 @@ export default function App() {
       stopLossPct: number,
       takeProfitPct: number,
       thesis: string,
-      modelUsed: string
+      modelUsed: string,
+      signal?: AbortSignal
     ) => {
+      if (isTradingHaltedRef.current || signal?.aborted) return;
       const ticker = tickersRef.current[symbol];
       if (!ticker || ticker.lastPrice <= 0) return;
 
-      const requestedUsdt = Number(
-        Math.max(15, (settings.maxTradeUsdt * notionalPct) / 100).toFixed(2)
-      );
+      // 1. High-Probability Signal Gate — never open on weak/choppy/wide-spread tape
+      const signalHealth = assessMarketSignalStrength(ticker, technicalsRef.current[symbol]);
+      if (!signalHealth.isHighProbability || signalHealth.bias !== side) {
+        setCycleNotice(
+          `${agent.name} stood down on ${symbol} ${side}: ${signalHealth.reason}`
+        );
+        return;
+      }
+
+      // 2. Capital Preservation Safety Gate — block scaling unless capital is completely safe
+      const capital = getDeskCapitalMetrics();
+      const preSafety = assessCapitalSafety({
+        startingEquityUsd: capital.startingEquityUsd,
+        currentEquityUsd: capital.currentEquityUsd,
+        availableEquityUsd: capital.availableEquityUsd,
+        activeExposureUsd: capital.activeExposureUsd,
+        openRiskUsdt: capital.openRiskUsdt,
+        unrealizedPnlUsd: capital.unrealizedPnlUsd,
+        openPositionsCount: capital.openPositionsCount,
+        openSymbols: capital.openSymbols,
+        targetSymbol: symbol,
+        consecutiveLosses: capital.consecutiveLosses,
+      });
+
+      if (!preSafety.canOpenNewPosition) {
+        if (preSafety.drawdownHalt) {
+          setSettings((prev) => (prev.autoCycleSeconds > 0 ? { ...prev, autoCycleSeconds: 0 } : prev));
+        }
+        setCycleNotice(`Capital Shield blocked ${agent.name} (${symbol} ${side}): ${preSafety.reason}`);
+        return;
+      }
+
+      const protectedLevels = computeTradeLevels(ticker.lastPrice, side, stopLossPct, takeProfitPct);
+      const sizing = computeEquityOrderSizing({
+        startingEquityUsd: capital.startingEquityUsd,
+        availableEquityUsd: capital.availableEquityUsd,
+        activeExposureUsd: capital.activeExposureUsd,
+        maxTradeUsdt: settings.maxTradeUsdt,
+        notionalPct,
+        stopLossPct: protectedLevels.stopLossPct,
+        riskScaleMultiplier: preSafety.riskScaleMultiplier,
+        venue: settings.venue,
+      });
+
+      if (!sizing.canExecute || sizing.notionalUsdt <= 0) {
+        if (sizing.reason) {
+          setCycleNotice(`${agent.name} skipped ${symbol} ${side}: ${sizing.reason}`);
+        }
+        return;
+      }
+
+      // 3. Final Risk-Budget Post-Sizing Check (Portfolio open risk <= 4.0% & cash reserve >= 40%)
+      const postSafety = assessCapitalSafety({
+        startingEquityUsd: capital.startingEquityUsd,
+        currentEquityUsd: capital.currentEquityUsd,
+        availableEquityUsd: capital.availableEquityUsd,
+        activeExposureUsd: capital.activeExposureUsd,
+        openRiskUsdt: capital.openRiskUsdt,
+        unrealizedPnlUsd: capital.unrealizedPnlUsd,
+        openPositionsCount: capital.openPositionsCount,
+        openSymbols: capital.openSymbols,
+        targetSymbol: symbol,
+        proposedRiskUsdt: sizing.riskUsdt,
+        proposedNotionalUsdt: sizing.notionalUsdt,
+        consecutiveLosses: capital.consecutiveLosses,
+      });
+
+      if (!postSafety.canOpenNewPosition) {
+        setCycleNotice(`Capital Shield blocked ${agent.name} (${symbol} ${side}): ${postSafety.reason}`);
+        return;
+      }
+
+      const requestedUsdt = sizing.notionalUsdt;
 
       // Route to Binance Spot Testnet or Live if configured & keys present
       if ((settings.venue === 'testnet' || settings.venue === 'live') && hasBinanceKeys) {
@@ -320,7 +472,9 @@ export default function App() {
               side,
               quoteOrderQty: requestedUsdt,
             }),
+            signal,
           });
+          if (isTradingHaltedRef.current || signal?.aborted) return;
           const data = (await res.json()) as {
             ok?: boolean;
             orderId?: string;
@@ -337,14 +491,20 @@ export default function App() {
 
           const fillPrice = data.avgFillPrice || ticker.lastPrice;
           const qty = data.executedQty || requestedUsdt / fillPrice;
+          const executedNotional = data.cummulativeQuoteQty || requestedUsdt;
+          const riskUsdt = Number((executedNotional * (protectedLevels.stopLossPct / 100)).toFixed(4));
+          const capitalRiskPct =
+            capital.startingEquityUsd > 0
+              ? Number(((riskUsdt / capital.startingEquityUsd) * 100).toFixed(2))
+              : sizing.capitalRiskPct;
           const slPrice =
             side === 'BUY'
-              ? fillPrice * (1 - stopLossPct / 100)
-              : fillPrice * (1 + stopLossPct / 100);
+              ? fillPrice * (1 - protectedLevels.stopLossPct / 100)
+              : fillPrice * (1 + protectedLevels.stopLossPct / 100);
           const tpPrice =
             side === 'BUY'
-              ? fillPrice * (1 + takeProfitPct / 100)
-              : fillPrice * (1 - takeProfitPct / 100);
+              ? fillPrice * (1 + protectedLevels.takeProfitPct / 100)
+              : fillPrice * (1 - protectedLevels.takeProfitPct / 100);
 
           const trade: TradeRecord = {
             id: `tr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -356,9 +516,11 @@ export default function App() {
             side,
             quantity: qty,
             entryPrice: fillPrice,
-            notionalUsdt: data.cummulativeQuoteQty || requestedUsdt,
+            notionalUsdt: executedNotional,
             stopLossPrice: slPrice,
             takeProfitPrice: tpPrice,
+            riskUsdt,
+            capitalRiskPct,
             venue: settings.venue,
             status: 'FILLED_LIVE',
             realizedPnl: 0,
@@ -366,6 +528,7 @@ export default function App() {
             modelUsed,
           };
 
+          tradesRef.current = [...tradesRef.current, trade];
           setTrades((prev) => [...prev, trade]);
           setAgentStates((prev) => ({
             ...prev,
@@ -375,23 +538,31 @@ export default function App() {
             },
           }));
           return;
-        } catch {
+        } catch (err) {
+          if (
+            isTradingHaltedRef.current ||
+            signal?.aborted ||
+            (err instanceof DOMException && err.name === 'AbortError')
+          ) {
+            return;
+          }
           setCycleNotice(`Network error routing ${symbol} order to Binance.`);
           return;
         }
       }
 
-      // Paper Desk Execution at live market price
+      if (isTradingHaltedRef.current || signal?.aborted) return;
+      // Paper Desk Execution at live market price sized against starting capital
       const fillPrice = ticker.lastPrice;
       const qty = requestedUsdt / fillPrice;
       const slPrice =
         side === 'BUY'
-          ? fillPrice * (1 - stopLossPct / 100)
-          : fillPrice * (1 + stopLossPct / 100);
+          ? fillPrice * (1 - protectedLevels.stopLossPct / 100)
+          : fillPrice * (1 + protectedLevels.stopLossPct / 100);
       const tpPrice =
         side === 'BUY'
-          ? fillPrice * (1 + takeProfitPct / 100)
-          : fillPrice * (1 - takeProfitPct / 100);
+          ? fillPrice * (1 + protectedLevels.takeProfitPct / 100)
+          : fillPrice * (1 - protectedLevels.takeProfitPct / 100);
 
       const paperTrade: TradeRecord = {
         id: `tr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -406,6 +577,8 @@ export default function App() {
         notionalUsdt: requestedUsdt,
         stopLossPrice: slPrice,
         takeProfitPrice: tpPrice,
+        riskUsdt: sizing.riskUsdt,
+        capitalRiskPct: sizing.capitalRiskPct,
         venue: 'paper',
         status: 'OPEN',
         realizedPnl: 0,
@@ -413,6 +586,7 @@ export default function App() {
         modelUsed,
       };
 
+      tradesRef.current = [...tradesRef.current, paperTrade];
       setTrades((prev) => [...prev, paperTrade]);
       setAgentStates((prev) => ({
         ...prev,
@@ -422,15 +596,24 @@ export default function App() {
         },
       }));
     },
-    [settings.maxTradeUsdt, settings.venue, settings.binanceApiKey, settings.binanceApiSecret, hasBinanceKeys]
+    [
+      getDeskCapitalMetrics,
+      settings.maxTradeUsdt,
+      settings.venue,
+      settings.binanceApiKey,
+      settings.binanceApiSecret,
+      hasBinanceKeys,
+    ]
   );
 
   const runAgentTurn = useCallback(
     async (
       agent: AgentProfile,
       mode: 'openrouter' | 'quant',
-      customPrompt?: string
+      customPrompt?: string,
+      signal?: AbortSignal
     ): Promise<DebateMessage | null> => {
+      if (isTradingHaltedRef.current || signal?.aborted) return null;
       const symbol = agent.primarySymbol;
       const ticker = tickersRef.current[symbol] || Object.values(tickersRef.current)[0];
       if (!ticker) return null;
@@ -443,7 +626,27 @@ export default function App() {
 
       const technicals =
         technicalsMap[ticker.symbol] || (await fetchKlinesForSymbol(ticker.symbol, '15m'));
+      if (isTradingHaltedRef.current || signal?.aborted) return null;
       const model = agentStatesRef.current[agent.id]?.model || agent.defaultModel;
+      const capital = getDeskCapitalMetrics();
+      const effectiveMaxOrderUsd = Math.min(settings.maxTradeUsdt, capital.startingEquityUsd * 0.5);
+      const signalHealth = assessMarketSignalStrength(ticker, technicals);
+      const safety = assessCapitalSafety({
+        startingEquityUsd: capital.startingEquityUsd,
+        currentEquityUsd: capital.currentEquityUsd,
+        availableEquityUsd: capital.availableEquityUsd,
+        activeExposureUsd: capital.activeExposureUsd,
+        openRiskUsdt: capital.openRiskUsdt,
+        unrealizedPnlUsd: capital.unrealizedPnlUsd,
+        openPositionsCount: capital.openPositionsCount,
+        openSymbols: capital.openSymbols,
+        targetSymbol: ticker.symbol,
+        consecutiveLosses: capital.consecutiveLosses,
+      });
+
+      if (safety.drawdownHalt) {
+        setSettings((prev) => (prev.autoCycleSeconds > 0 ? { ...prev, autoCycleSeconds: 0 } : prev));
+      }
 
       let result;
       if (mode === 'openrouter' && hasOpenRouterKey) {
@@ -453,13 +656,16 @@ export default function App() {
           `24h Change: ${ticker.priceChangePercent.toFixed(2)}%`,
           `24h High/Low: ${formatPrice(ticker.highPrice)} / ${formatPrice(ticker.lowPrice)}`,
           `Spread: ${ticker.spreadBps.toFixed(2)} bps`,
+          `Signal Quality Gate: ${signalHealth.isHighProbability ? `HIGH_PROB (${signalHealth.bias} — ${signalHealth.reason})` : `WEAK_STAND_DOWN (${signalHealth.reason})`}`,
+          `Capital Shield: ${safety.statusLabel} | Equity $${capital.currentEquityUsd.toFixed(2)} / $${capital.startingEquityUsd.toFixed(2)} (Drawdown ${safety.drawdownPct.toFixed(2)}%) | Open Risk ${safety.openRiskPct.toFixed(2)}% (Max 4.0%) | Reserve ${safety.reserveBufferPct.toFixed(1)}% (Min 40%) | Can Add: ${safety.canOpenNewPosition ? 'YES' : `NO — ${safety.reason}`}`,
+          `Sizing Cap: $${effectiveMaxOrderUsd.toFixed(2)} max order | Max Risk/Trade: ${(1.5 * safety.riskScaleMultiplier).toFixed(2)}%`,
           technicals
             ? [
                 `RSI(14): ${technicals.rsi14} (${technicals.rsiDivergence})`,
                 `EMA9: ${formatPrice(technicals.ema9)}, EMA21: ${formatPrice(technicals.ema21)} (${technicals.emaCrossover})`,
                 `VWAP: ${formatPrice(technicals.vwap)} (Dev: ${technicals.vwapDeviationPct.toFixed(2)}%)`,
                 `Liquidity Sweep: ${technicals.liquiditySweep}`,
-                `ATR Volatility: ${technicals.atrPct.toFixed(2)}% -> Dynamic SL: ${technicals.dynamicStopPct}%, Min 1:2.5+ TP: ${technicals.asymmetricTpPct}%`,
+                `ATR Volatility: ${technicals.atrPct.toFixed(2)}% -> Protective SL: ${Math.min(2.5, technicals.dynamicStopPct)}%, Min 1:2.5+ TP: ${technicals.asymmetricTpPct}%`,
                 `Trend Bias: ${technicals.trendBias}`,
               ].join('\n')
             : '',
@@ -491,7 +697,15 @@ export default function App() {
               recentDebate: recentText,
               userPrompt: customPrompt || '',
             }),
+            signal,
           });
+          if (isTradingHaltedRef.current || signal?.aborted) {
+            setAgentStates((prev) => ({
+              ...prev,
+              [agent.id]: { ...prev[agent.id], status: 'idle' },
+            }));
+            return null;
+          }
           const data = (await res.json()) as Record<string, unknown>;
           if (!res.ok) {
             setCycleNotice(`OpenRouter (${agent.name}): ${String(data.error || 'Request failed')}`);
@@ -501,7 +715,22 @@ export default function App() {
             }));
             return null;
           }
-          const actionVal = String(data.action) as DebateMessage['proposedAction'];
+          let actionVal = String(data.action) as DebateMessage['proposedAction'];
+          let stanceVal = String(data.stance) as DebateMessage['stance'];
+          let confidenceVal = Number(data.confidence) || 60;
+          let speechVal = String(data.speech || '');
+          let thesisVal = String(data.thesis || '');
+
+          // Enforce local Capital Shield & High-Probability gate even over LLM outputs
+          if (actionVal !== 'HOLD' && (!safety.canOpenNewPosition || !signalHealth.isHighProbability || signalHealth.bias !== actionVal)) {
+            const vetoReason = !safety.canOpenNewPosition ? safety.reason : signalHealth.reason;
+            actionVal = 'HOLD';
+            stanceVal = 'VETO';
+            confidenceVal = Math.min(confidenceVal, 62);
+            speechVal = `CAPITAL SHIELD STAND-DOWN on ${ticker.symbol}: ${vetoReason}`;
+            thesisVal = `Overrode entry to HOLD: ${vetoReason}`;
+          }
+
           const lvls = computeTradeLevels(
             ticker.lastPrice,
             actionVal === 'SELL' ? 'SELL' : 'BUY',
@@ -517,34 +746,62 @@ export default function App() {
           }
 
           result = {
-            stance: String(data.stance) as DebateMessage['stance'],
+            stance: stanceVal,
             action: actionVal,
             symbol: (String(data.symbol) as TradingSymbol) || ticker.symbol,
             triggerType: (String(data.triggerType || 'CONSENSUS') as SetupTrigger),
-            confidence: Number(data.confidence) || 72,
-            notionalPct: Number(data.notionalPct) || 50,
+            confidence: confidenceVal,
+            notionalPct: actionVal === 'HOLD' ? 0 : Number(data.notionalPct) || 45,
             stopLossPct: lvls.stopLossPct,
             takeProfitPct: lvls.takeProfitPct,
             entryPrice: ticker.lastPrice,
             stopLossPrice: lvls.stopLossPrice,
             takeProfitPrice: lvls.takeProfitPrice,
             riskRewardRatio: lvls.riskRewardRatio,
-            speech: String(data.speech || ''),
-            thesis: String(data.thesis || ''),
+            speech: speechVal,
+            thesis: thesisVal,
             modelUsed: resolvedModel,
           };
-        } catch {
+        } catch (err) {
+          setAgentStates((prev) => ({
+            ...prev,
+            [agent.id]: { ...prev[agent.id], status: 'idle' },
+          }));
+          if (
+            isTradingHaltedRef.current ||
+            signal?.aborted ||
+            (err instanceof DOMException && err.name === 'AbortError')
+          ) {
+            return null;
+          }
           setCycleNotice(`Network error calling OpenRouter for ${agent.name}.`);
+          return null;
+        }
+      } else {
+        await new Promise((r) => setTimeout(r, 180));
+        if (isTradingHaltedRef.current || signal?.aborted) {
           setAgentStates((prev) => ({
             ...prev,
             [agent.id]: { ...prev[agent.id], status: 'idle' },
           }));
           return null;
         }
-      } else {
-        await new Promise((r) => setTimeout(r, 180));
-        result = runQuantPreviewAnalysis(agent, ticker, technicals, debateRef.current);
+        result = runQuantPreviewAnalysis(agent, ticker, technicals, debateRef.current, {
+          startingEquityUsd: capital.startingEquityUsd,
+          currentEquityUsd: capital.currentEquityUsd,
+          availableEquityUsd: capital.availableEquityUsd,
+          activeExposureUsd: capital.activeExposureUsd,
+          openRiskUsdt: capital.openRiskUsdt,
+          unrealizedPnlUsd: capital.unrealizedPnlUsd,
+          openPositionsCount: capital.openPositionsCount,
+          openSymbols: capital.openSymbols,
+          consecutiveLosses: capital.consecutiveLosses,
+          maxTradeUsdt: settings.maxTradeUsdt,
+          venue: settings.venue,
+        });
       }
+
+      if (isTradingHaltedRef.current || signal?.aborted) return null;
 
       const nextStatus =
         result.stance === 'VETO'
@@ -595,10 +852,15 @@ export default function App() {
       debateRef.current = [...debateRef.current.slice(-49), debateMsg];
       setDebateMessages((prev) => [...prev.slice(-49), debateMsg]);
 
-      // Execute trade if agent executes or proposes with high conviction and not vetoed
+      // Execute ONLY high-probability setups (>= 82% confidence, >= 1:2.5 R:R) when capital is completely safe
       if (
+        agent.id !== 'agent-05' &&
+        result.stance !== 'VETO' &&
         (result.action === 'BUY' || result.action === 'SELL') &&
-        (result.stance === 'EXECUTE' || result.confidence >= 76)
+        (result.stance === 'EXECUTE' || result.confidence >= 82) &&
+        result.riskRewardRatio >= 2.5 &&
+        signalHealth.isHighProbability &&
+        safety.canOpenNewPosition
       ) {
         setAgentStates((prev) => ({
           ...prev,
@@ -612,7 +874,8 @@ export default function App() {
           result.stopLossPct,
           result.takeProfitPct,
           result.thesis,
-          result.modelUsed
+          result.modelUsed,
+          signal
         );
       }
 
@@ -621,6 +884,9 @@ export default function App() {
     [
       technicalsMap,
       fetchKlinesForSymbol,
+      getDeskCapitalMetrics,
+      settings.maxTradeUsdt,
+      settings.venue,
       hasOpenRouterKey,
       settings.openRouterKey,
       executeAgentTrade,
@@ -629,7 +895,11 @@ export default function App() {
 
   const handleRunDebateRound = useCallback(
     async (mode: 'openrouter' | 'quant', customPrompt?: string) => {
-      if (isRunningCycle || Object.keys(tickersRef.current).length === 0) return;
+      if (isRunningCycle || isTradingHaltedRef.current || Object.keys(tickersRef.current).length === 0) {
+        return;
+      }
+      const controller = new AbortController();
+      cycleAbortRef.current = controller;
       setIsRunningCycle(true);
       setCycleNotice(null);
 
@@ -651,9 +921,13 @@ export default function App() {
 
       try {
         for (const agent of fullFloorSquad) {
-          await runAgentTurn(agent, mode, customPrompt);
+          if (isTradingHaltedRef.current || controller.signal.aborted) break;
+          await runAgentTurn(agent, mode, customPrompt, controller.signal);
         }
       } finally {
+        if (cycleAbortRef.current === controller) {
+          cycleAbortRef.current = null;
+        }
         setActiveSpeakerIds([]);
         setAgentStates((prev) => {
           const reset: Record<string, AgentRuntimeState> = {};
@@ -670,24 +944,29 @@ export default function App() {
 
   // Auto-cycle timer
   useEffect(() => {
-    if (settings.autoCycleSeconds <= 0) return;
+    if (settings.autoCycleSeconds <= 0 || isTradingHalted) return;
     const timer = window.setInterval(() => {
-      if (!isRunningCycle && Object.keys(tickersRef.current).length > 0) {
+      if (!isRunningCycle && !isTradingHaltedRef.current && Object.keys(tickersRef.current).length > 0) {
         handleRunDebateRound(hasOpenRouterKey ? 'openrouter' : 'quant');
       }
     }, settings.autoCycleSeconds * 1000);
     return () => window.clearInterval(timer);
-  }, [settings.autoCycleSeconds, isRunningCycle, hasOpenRouterKey, handleRunDebateRound]);
+  }, [settings.autoCycleSeconds, isTradingHalted, isRunningCycle, hasOpenRouterKey, handleRunDebateRound]);
 
   const handleRunSingleAgent = async (agentId: string) => {
-    if (isRunningCycle) return;
+    if (isRunningCycle || isTradingHaltedRef.current) return;
     const agent = TRADING_AGENTS.find((a) => a.id === agentId);
     if (!agent) return;
+    const controller = new AbortController();
+    cycleAbortRef.current = controller;
     setIsRunningCycle(true);
     setCycleNotice(null);
     try {
-      await runAgentTurn(agent, hasOpenRouterKey ? 'openrouter' : 'quant');
+      await runAgentTurn(agent, hasOpenRouterKey ? 'openrouter' : 'quant', undefined, controller.signal);
     } finally {
+      if (cycleAbortRef.current === controller) {
+        cycleAbortRef.current = null;
+      }
       setActiveSpeakerIds([]);
       setAgentStates((prev) => ({
         ...prev,
@@ -698,29 +977,179 @@ export default function App() {
   };
 
   const handleClosePosition = (tradeId: string) => {
+    const target = tradesRef.current.find((t) => t.id === tradeId && t.status === 'OPEN');
+    if (!target) return;
+
+    const liveTickers = tickersRef.current;
+    const exitPrice = liveTickers[target.symbol]?.lastPrice || target.entryPrice;
+    const realizedPnl = computeUnrealizedPnl(target, liveTickers);
+
     setTrades((prev) =>
-      prev.map((t) => {
-        if (t.id !== tradeId || t.status !== 'OPEN') return t;
-        const exitPrice = tickers[t.symbol]?.lastPrice || t.entryPrice;
-        const realizedPnl = computeUnrealizedPnl(t, tickers);
-        setAgentStates((prevStates) => ({
-          ...prevStates,
-          [t.agentId]: {
-            ...prevStates[t.agentId],
-            winCount: prevStates[t.agentId].winCount + (realizedPnl > 0 ? 1 : 0),
-            realizedPnl: Number((prevStates[t.agentId].realizedPnl + realizedPnl).toFixed(2)),
-          },
-        }));
-        return {
-          ...t,
-          status: 'CLOSED',
-          exitPrice,
-          closedAt: Date.now(),
-          realizedPnl,
-        };
-      })
+      prev.map((t) =>
+        t.id === tradeId && t.status === 'OPEN'
+          ? {
+              ...t,
+              status: 'CLOSED',
+              exitPrice,
+              closedAt: Date.now(),
+              realizedPnl,
+            }
+          : t
+      )
     );
+
+    setAgentStates((prevStates) => ({
+      ...prevStates,
+      [target.agentId]: {
+        ...prevStates[target.agentId],
+        winCount: prevStates[target.agentId].winCount + (realizedPnl > 0 ? 1 : 0),
+        realizedPnl: Number((prevStates[target.agentId].realizedPnl + realizedPnl).toFixed(2)),
+      },
+    }));
   };
+
+  const handleKillSwitch = useCallback(async () => {
+    // 1. Halt trading & abort all active requests immediately
+    isTradingHaltedRef.current = true;
+    setIsTradingHalted(true);
+    if (cycleAbortRef.current) {
+      cycleAbortRef.current.abort();
+      cycleAbortRef.current = null;
+    }
+    setSettings((prev) => ({ ...prev, autoCycleSeconds: 0 }));
+    setIsRunningCycle(false);
+    setActiveSpeakerIds([]);
+
+    // 2. Close every OPEN position immediately at live price
+    const liveTickers = tickersRef.current;
+    const now = Date.now();
+    const currentTrades = tradesRef.current;
+    let closedCount = 0;
+    let settledPnl = 0;
+    const closedDeltas: Record<string, { pnl: number; wins: number }> = {};
+
+    const nextTrades = currentTrades.map((t) => {
+      if (t.status !== 'OPEN') return t;
+      closedCount += 1;
+      const exitPrice = liveTickers[t.symbol]?.lastPrice || t.entryPrice;
+      const realizedPnl = computeUnrealizedPnl(t, liveTickers);
+      settledPnl += realizedPnl;
+      const prevDelta = closedDeltas[t.agentId] || { pnl: 0, wins: 0 };
+      closedDeltas[t.agentId] = {
+        pnl: prevDelta.pnl + realizedPnl,
+        wins: prevDelta.wins + (realizedPnl > 0 ? 1 : 0),
+      };
+      return {
+        ...t,
+        status: 'CLOSED' as const,
+        exitPrice,
+        closedAt: now,
+        realizedPnl,
+      };
+    });
+
+    if (closedCount > 0) {
+      tradesRef.current = nextTrades;
+      setTrades(nextTrades);
+    }
+
+    // 3. Reset all 10 agents to idle and record closed P&L
+    setAgentStates((prevStates) => {
+      const nextStates: Record<string, AgentRuntimeState> = {};
+      for (const [id, st] of Object.entries(prevStates)) {
+        const delta = closedDeltas[id];
+        nextStates[id] = {
+          ...st,
+          status: 'idle',
+          currentSpeech: 'Halted via Emergency Kill Switch.',
+          speechUpdatedAt: now,
+          winCount: st.winCount + (delta?.wins || 0),
+          realizedPnl: delta ? Number((st.realizedPnl + delta.pnl).toFixed(2)) : st.realizedPnl,
+        };
+      }
+      return nextStates;
+    });
+
+    // 4. Attempt emergency Spot flatten on Binance Testnet/Live if live BUY exposure exists
+    let flattenedLiveCount = 0;
+    let liveFlattenErrors = 0;
+    if ((settings.venue === 'testnet' || settings.venue === 'live') && hasBinanceKeys) {
+      const netOpenBuyUsdt: Record<string, number> = {};
+      for (const t of currentTrades) {
+        if (t.status === 'FILLED_LIVE' && t.venue !== 'paper') {
+          netOpenBuyUsdt[t.symbol] =
+            (netOpenBuyUsdt[t.symbol] || 0) + (t.side === 'BUY' ? t.notionalUsdt : -t.notionalUsdt);
+        }
+      }
+      for (const [sym, netUsdt] of Object.entries(netOpenBuyUsdt)) {
+        if (netUsdt >= 10) {
+          try {
+            const res = await fetch('/api/binance/order', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                ...(settings.binanceApiKey.trim()
+                  ? { 'x-binance-key': settings.binanceApiKey.trim() }
+                  : {}),
+                ...(settings.binanceApiSecret.trim()
+                  ? { 'x-binance-secret': settings.binanceApiSecret.trim() }
+                  : {}),
+              },
+              body: JSON.stringify({
+                venue: settings.venue,
+                symbol: sym,
+                side: 'SELL',
+                quoteOrderQty: Math.min(25000, Number(netUsdt.toFixed(2))),
+              }),
+            });
+            if (res.ok) {
+              flattenedLiveCount += 1;
+            } else {
+              liveFlattenErrors += 1;
+            }
+          } catch {
+            liveFlattenErrors += 1;
+          }
+        }
+      }
+    }
+
+    const summary = ['Emergency Kill Switch triggered: all trading halted and auto-cycle disabled.'];
+    if (closedCount > 0) {
+      summary.push(
+        `Closed ${closedCount} open position${closedCount === 1 ? '' : 's'} (${formatUsdSigned(
+          settledPnl
+        )} realized).`
+      );
+    } else {
+      summary.push('No open positions remained.');
+    }
+    if (flattenedLiveCount > 0) {
+      summary.push(`Submitted ${flattenedLiveCount} emergency Spot flatten order(s).`);
+    }
+    if (liveFlattenErrors > 0) {
+      summary.push(`${liveFlattenErrors} exchange flatten order(s) rejected (verify Spot asset balance).`);
+    }
+    setCycleNotice(summary.join(' '));
+  }, [hasBinanceKeys, settings.binanceApiKey, settings.binanceApiSecret, settings.venue]);
+
+  const handleResumeTrading = useCallback(() => {
+    isTradingHaltedRef.current = false;
+    setIsTradingHalted(false);
+    setCycleNotice(null);
+    setAgentStates((prev) => {
+      const next: Record<string, AgentRuntimeState> = {};
+      for (const [id, st] of Object.entries(prev)) {
+        next[id] = {
+          ...st,
+          status: 'idle',
+          currentSpeech: `Resumed monitoring ${st.targetSymbol} live orderflow.`,
+          speechUpdatedAt: Date.now(),
+        };
+      }
+      return next;
+    });
+  }, []);
 
   const handleChangeModel = (agentId: string, model: string) => {
     setAgentStates((prev) => ({
@@ -741,9 +1170,10 @@ export default function App() {
 
   const selectedAgent =
     TRADING_AGENTS.find((a) => a.id === selectedAgentId) || TRADING_AGENTS[0];
+  const openPositionsCount = trades.filter((t) => t.status === 'OPEN').length;
 
   return (
-    <div className="min-h-screen bg-[#0B0F17] text-slate-100">
+    <div className="min-h-screen bg-slate-50 text-slate-900">
       <TopBar
         activeTab={activeTab}
         onSelectTab={setActiveTab}
@@ -751,14 +1181,37 @@ export default function App() {
       />
 
       <main className="mx-auto max-w-[1440px] space-y-6 px-6 py-6">
+        {/* Emergency Kill Switch Halt Banner */}
+        {isTradingHalted && (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-900"
+          >
+            <div className="flex items-center gap-2.5">
+              <OctagonAlert className="h-4 w-4 text-rose-600 shrink-0" />
+              <span>
+                <strong>Emergency Kill Switch Active:</strong> Autonomous trading, debate rounds, and auto-cycles are halted.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={handleResumeTrading}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 shrink-0"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Resume Trading
+            </button>
+          </div>
+        )}
+
         {/* Global Feedback / Notice */}
         {cycleNotice && (
-          <div className="flex items-center justify-between gap-4 rounded-xl border border-amber-800/60 bg-amber-950/30 px-4 py-3 text-xs text-amber-200">
+          <div className="flex items-center justify-between gap-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
             <span>{cycleNotice}</span>
             <button
               type="button"
               onClick={() => setCycleNotice(null)}
-              className="text-amber-300 hover:text-amber-100 underline shrink-0"
+              className="font-medium text-amber-800 hover:text-amber-950 underline shrink-0"
             >
               Dismiss
             </button>
@@ -783,11 +1236,15 @@ export default function App() {
               activeSpeakerIds={activeSpeakerIds}
               latestDebate={debateMessages}
               isRunningCycle={isRunningCycle}
+              isTradingHalted={isTradingHalted}
+              openPositionsCount={openPositionsCount}
               hasOpenRouterKey={hasOpenRouterKey}
               autoCycleSeconds={settings.autoCycleSeconds}
               venue={settings.venue}
               onSelectAgent={setSelectedAgentId}
               onRunCycle={(mode) => handleRunDebateRound(mode)}
+              onKillSwitch={handleKillSwitch}
+              onResumeTrading={handleResumeTrading}
               onChangeAutoCycle={(secs) =>
                 setSettings((prev) => ({ ...prev, autoCycleSeconds: secs }))
               }
@@ -799,6 +1256,7 @@ export default function App() {
                 <DebateFeed
                   messages={debateMessages}
                   isRunningCycle={isRunningCycle}
+                  isTradingHalted={isTradingHalted}
                   onSendDeskPrompt={(prompt) =>
                     handleRunDebateRound(hasOpenRouterKey ? 'openrouter' : 'quant', prompt)
                   }
@@ -810,6 +1268,7 @@ export default function App() {
                   agent={selectedAgent}
                   runtime={agentStates[selectedAgent.id]}
                   isBusy={isRunningCycle}
+                  isTradingHalted={isTradingHalted}
                   hasOpenRouterKey={hasOpenRouterKey}
                   freeModels={freeModels}
                   ticker={tickers[inspectorSymbol]}
@@ -870,6 +1329,7 @@ export default function App() {
             agents={TRADING_AGENTS}
             agentStates={agentStates}
             isRunningCycle={isRunningCycle}
+            isTradingHalted={isTradingHalted}
             freeModels={freeModels}
             onChangeModel={handleChangeModel}
             onRunSingleAgent={handleRunSingleAgent}

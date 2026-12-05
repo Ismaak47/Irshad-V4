@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Play, Pause, Sparkles, SlidersHorizontal } from 'lucide-react';
+import { Play, Pause, Sparkles, SlidersHorizontal, OctagonAlert, RotateCcw } from 'lucide-react';
 import type {
   AgentProfile,
   AgentRuntimeState,
@@ -19,11 +19,15 @@ interface TradingRoomStageProps {
   activeSpeakerIds: string[];
   latestDebate: DebateMessage[];
   isRunningCycle: boolean;
+  isTradingHalted: boolean;
+  openPositionsCount: number;
   hasOpenRouterKey: boolean;
   autoCycleSeconds: number;
   venue: ExecutionVenue;
   onSelectAgent: (agentId: string) => void;
   onRunCycle: (mode: 'openrouter' | 'quant') => void;
+  onKillSwitch: () => void;
+  onResumeTrading: () => void;
   onChangeAutoCycle: (seconds: number) => void;
   onOpenSettings: () => void;
 }
@@ -38,11 +42,15 @@ export const TradingRoomStage: React.FC<TradingRoomStageProps> = ({
   activeSpeakerIds,
   latestDebate,
   isRunningCycle,
+  isTradingHalted,
+  openPositionsCount,
   hasOpenRouterKey,
   autoCycleSeconds,
   venue,
   onSelectAgent,
   onRunCycle,
+  onKillSwitch,
+  onResumeTrading,
   onChangeAutoCycle,
   onOpenSettings,
 }) => {
@@ -68,26 +76,36 @@ export const TradingRoomStage: React.FC<TradingRoomStageProps> = ({
   return (
     <section
       aria-label="Virtual Trading Room"
-      className="overflow-hidden rounded-xl border border-slate-800 bg-[#0D131F]"
+      className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs"
     >
       {/* Room Header & Controls Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 bg-[#111827] px-5 py-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 bg-white px-5 py-3.5">
         <div>
-          <h1 className="font-display text-base font-semibold text-slate-50">
+          <h1 className="font-display text-base font-semibold text-slate-900">
             Autonomous Trading Floor
           </h1>
-          <p className="mt-0.5 text-xs text-slate-400">
+          <p className="mt-0.5 text-xs text-slate-500">
             <span>10 Seated Robot Strategists</span>
             <span aria-hidden="true" className="mx-1.5">·</span>
-            <span>{hasOpenRouterKey ? 'OpenRouter AI Active' : 'Quant Preview Ready (Add OpenRouter Key for LLM)'}</span>
+            <span>
+              {hasOpenRouterKey
+                ? 'OpenRouter AI Active'
+                : 'Quant Preview Ready (Add OpenRouter Key for LLM)'}
+            </span>
             <span aria-hidden="true" className="mx-1.5">·</span>
             <span>{venueLabel}</span>
+            {isTradingHalted && (
+              <>
+                <span aria-hidden="true" className="mx-1.5">·</span>
+                <span className="font-semibold text-rose-600">Emergency Halt Active</span>
+              </>
+            )}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           {/* Auto-Cycle Segmented Control */}
-          <div className="flex items-center rounded-lg border border-slate-800 bg-[#0B0F17] p-0.5">
+          <div className="flex items-center rounded-lg border border-slate-200 bg-slate-100 p-0.5">
             {[
               { label: 'Manual', value: 0 },
               { label: '15s', value: 15 },
@@ -97,11 +115,12 @@ export const TradingRoomStage: React.FC<TradingRoomStageProps> = ({
               <button
                 key={opt.value}
                 type="button"
+                disabled={isTradingHalted && opt.value > 0}
                 onClick={() => onChangeAutoCycle(opt.value)}
-                className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 disabled:cursor-not-allowed disabled:opacity-40 ${
                   autoCycleSeconds === opt.value
-                    ? 'bg-slate-800 text-slate-50'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
                 {opt.label}
@@ -113,41 +132,64 @@ export const TradingRoomStage: React.FC<TradingRoomStageProps> = ({
             <button
               type="button"
               onClick={onOpenSettings}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-200 transition-colors hover:border-slate-600 hover:bg-slate-800 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 transition-colors hover:border-slate-400 hover:bg-slate-50 whitespace-nowrap shrink-0"
             >
-              <SlidersHorizontal className="h-3.5 w-3.5 text-sky-400" />
+              <SlidersHorizontal className="h-3.5 w-3.5 text-sky-600" />
               Connect OpenRouter Key
             </button>
           )}
 
+          {isTradingHalted ? (
+            <button
+              type="button"
+              onClick={onResumeTrading}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 whitespace-nowrap shrink-0"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Resume Trading
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={isRunningCycle}
+              onClick={() => onRunCycle(hasOpenRouterKey ? 'openrouter' : 'quant')}
+              className="inline-flex items-center gap-2 rounded-lg bg-sky-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-sky-700 disabled:cursor-not-allowed disabled:opacity-60 whitespace-nowrap shrink-0"
+            >
+              {isRunningCycle ? (
+                <>
+                  <Pause className="h-3.5 w-3.5" />
+                  Debating Market...
+                </>
+              ) : hasOpenRouterKey ? (
+                <>
+                  <Sparkles className="h-3.5 w-3.5" />
+                  Run OpenRouter Debate
+                </>
+              ) : (
+                <>
+                  <Play className="h-3.5 w-3.5" />
+                  Run Quant Debate Round
+                </>
+              )}
+            </button>
+          )}
+
+          {/* Emergency Kill Switch */}
           <button
             type="button"
-            disabled={isRunningCycle}
-            onClick={() => onRunCycle(hasOpenRouterKey ? 'openrouter' : 'quant')}
-            className="inline-flex items-center gap-2 rounded-lg bg-sky-500 px-4 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-sky-400 disabled:cursor-not-allowed disabled:opacity-60 whitespace-nowrap shrink-0"
+            onClick={onKillSwitch}
+            disabled={isTradingHalted && !isRunningCycle && openPositionsCount === 0}
+            title="Immediately halt all agent trading and close every open position"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600 focus-visible:ring-offset-2 focus-visible:ring-offset-white"
           >
-            {isRunningCycle ? (
-              <>
-                <Pause className="h-3.5 w-3.5" />
-                Debating Market...
-              </>
-            ) : hasOpenRouterKey ? (
-              <>
-                <Sparkles className="h-3.5 w-3.5" />
-                Run OpenRouter Debate
-              </>
-            ) : (
-              <>
-                <Play className="h-3.5 w-3.5" />
-                Run Quant Debate Round
-              </>
-            )}
+            <OctagonAlert className="h-3.5 w-3.5" />
+            Kill Switch
           </button>
         </div>
       </div>
 
       {/* Interactive Virtual Trading Floor Canvas */}
-      <div className="relative w-full overflow-hidden bg-gradient-to-b from-[#0B1120] via-[#0D1424] to-[#0A0E17]">
+      <div className="relative w-full overflow-hidden bg-gradient-to-b from-slate-50 via-white to-slate-100/80">
         {/* Floating Speech Bubble for Active Speaker */}
         <AnimatePresence mode="wait">
           {primarySpeaker && primaryRuntime?.currentSpeech && (
@@ -161,15 +203,22 @@ export const TradingRoomStage: React.FC<TradingRoomStageProps> = ({
                 left: `${Math.min(72, Math.max(28, primarySpeaker.seatX / 10))}%`,
                 top: primarySpeaker.tier === 'back' ? '26%' : '47%',
               }}
-              className="pointer-events-none absolute z-20 w-[300px] -translate-x-1/2 -translate-y-full rounded-xl border border-slate-700/90 bg-slate-900/95 px-3.5 py-2.5 shadow-xl backdrop-blur-md hidden sm:block"
+              className="pointer-events-none absolute z-20 w-[300px] -translate-x-1/2 -translate-y-full rounded-xl border border-slate-200 bg-white/95 px-3.5 py-2.5 shadow-lg backdrop-blur-md hidden sm:block"
             >
               <div className="flex items-center justify-between gap-2 text-[11px] font-medium">
-                <span style={{ color: primarySpeaker.accentHex }}>{primarySpeaker.name}</span>
-                <span className="font-mono text-slate-400 tabular-nums">
+                <span className="inline-flex items-center gap-1.5 font-semibold text-slate-900">
+                  <span
+                    aria-hidden="true"
+                    className="inline-block h-2 w-2 rounded-xs"
+                    style={{ backgroundColor: primarySpeaker.accentHex }}
+                  />
+                  {primarySpeaker.name}
+                </span>
+                <span className="font-mono text-slate-500 tabular-nums">
                   {primaryRuntime.targetSymbol} · {primaryRuntime.lastSignal}
                 </span>
               </div>
-              <p className="mt-1 text-xs leading-relaxed text-slate-200 line-clamp-2">
+              <p className="mt-1 text-xs leading-relaxed text-slate-700 line-clamp-2">
                 {primaryRuntime.currentSpeech}
               </p>
             </motion.div>
@@ -184,17 +233,17 @@ export const TradingRoomStage: React.FC<TradingRoomStageProps> = ({
         >
           <defs>
             <radialGradient id="floorGlow" cx="50%" cy="62%" r="55%">
-              <stop offset="0%" stopColor="#0EA5E9" stopOpacity="0.14" />
-              <stop offset="55%" stopColor="#1E293B" stopOpacity="0.06" />
-              <stop offset="100%" stopColor="#0B0F17" stopOpacity="0" />
+              <stop offset="0%" stopColor="#0284C7" stopOpacity="0.07" />
+              <stop offset="55%" stopColor="#E2E8F0" stopOpacity="0.18" />
+              <stop offset="100%" stopColor="#F8FAFC" stopOpacity="0" />
             </radialGradient>
             <pattern id="gridFloor" width="40" height="40" patternUnits="userSpaceOnUse">
               <path
                 d="M 40 0 L 0 0 0 40"
                 fill="none"
-                stroke="#1E293B"
-                strokeOpacity="0.4"
-                strokeWidth="0.7"
+                stroke="#E2E8F0"
+                strokeOpacity="0.75"
+                strokeWidth="0.8"
               />
             </pattern>
           </defs>
@@ -207,18 +256,18 @@ export const TradingRoomStage: React.FC<TradingRoomStageProps> = ({
           <path
             d="M 110 278 Q 500 185 890 278"
             fill="none"
-            stroke="#1E293B"
+            stroke="#CBD5E1"
             strokeWidth={22}
             strokeLinecap="round"
-            opacity={0.75}
+            opacity={0.6}
           />
           <path
             d="M 85 402 Q 500 302 915 402"
             fill="none"
-            stroke="#1E293B"
+            stroke="#CBD5E1"
             strokeWidth={24}
             strokeLinecap="round"
-            opacity={0.85}
+            opacity={0.75}
           />
 
           {/* Central Overhead Market Wallboard */}
@@ -229,15 +278,15 @@ export const TradingRoomStage: React.FC<TradingRoomStageProps> = ({
               width={690}
               height={94}
               rx={10}
-              fill="#0A101D"
-              stroke="#1E293B"
+              fill="#FFFFFF"
+              stroke={isTradingHalted ? '#FCA5A5' : '#CBD5E1'}
               strokeWidth={1.5}
             />
-            <line x1={0} y1={28} x2={690} y2={28} stroke="#1E293B" strokeWidth={1} />
+            <line x1={0} y1={28} x2={690} y2={28} stroke="#E2E8F0" strokeWidth={1} />
             <text
               x={16}
               y={18.5}
-              fill="#94A3B8"
+              fill="#64748B"
               fontSize="10.5"
               fontWeight="600"
               style={{ fontFamily: 'Plus Jakarta Sans, sans-serif' }}
@@ -248,11 +297,16 @@ export const TradingRoomStage: React.FC<TradingRoomStageProps> = ({
               x={674}
               y={18.5}
               textAnchor="end"
-              fill={isRunningCycle ? '#38BDF8' : '#10B981'}
+              fill={isTradingHalted ? '#DC2626' : isRunningCycle ? '#0284C7' : '#059669'}
               fontSize="10.5"
+              fontWeight="600"
               style={{ fontFamily: 'JetBrains Mono, monospace' }}
             >
-              {isRunningCycle ? 'FLOOR DEBATE IN PROGRESS' : '10 AGENTS SYNCHRONIZED'}
+              {isTradingHalted
+                ? 'TRADING HALTED — KILL SWITCH'
+                : isRunningCycle
+                ? 'FLOOR DEBATE IN PROGRESS'
+                : '10 AGENTS SYNCHRONIZED'}
             </text>
 
             {WALLBOARD_SYMBOLS.map((sym, idx) => {
@@ -264,8 +318,9 @@ export const TradingRoomStage: React.FC<TradingRoomStageProps> = ({
                   <text
                     x={0}
                     y={12}
-                    fill="#94A3B8"
+                    fill="#64748B"
                     fontSize="10.5"
+                    fontWeight="600"
                     style={{ fontFamily: 'JetBrains Mono, monospace' }}
                   >
                     {sym}
@@ -273,7 +328,7 @@ export const TradingRoomStage: React.FC<TradingRoomStageProps> = ({
                   <text
                     x={0}
                     y={34}
-                    fill="#F8FAFC"
+                    fill="#0F172A"
                     fontSize="15.5"
                     fontWeight="600"
                     style={{ fontFamily: 'JetBrains Mono, monospace' }}
@@ -284,9 +339,9 @@ export const TradingRoomStage: React.FC<TradingRoomStageProps> = ({
                     x={145}
                     y={34}
                     textAnchor="end"
-                    fill={isPositive ? '#10B981' : '#EF4444'}
+                    fill={isPositive ? '#059669' : '#DC2626'}
                     fontSize="11"
-                    fontWeight="500"
+                    fontWeight="600"
                     style={{ fontFamily: 'JetBrains Mono, monospace' }}
                   >
                     {t ? `${isPositive ? '+' : ''}${t.priceChangePercent.toFixed(2)}%` : ''}
@@ -304,15 +359,15 @@ export const TradingRoomStage: React.FC<TradingRoomStageProps> = ({
               link.to.seatY - 34
             }`;
             return (
-              <g key={link.id} opacity={0.75}>
+              <g key={link.id} opacity={0.85}>
                 <motion.path
                   d={pathD}
                   fill="none"
                   stroke={link.color}
-                  strokeWidth={1.6}
+                  strokeWidth={1.8}
                   strokeDasharray="5 5"
-                  initial={{ pathLength: 0, opacity: 0.2 }}
-                  animate={{ pathLength: 1, opacity: 0.7 }}
+                  initial={{ pathLength: 0, opacity: 0.25 }}
+                  animate={{ pathLength: 1, opacity: 0.8 }}
                   transition={{ duration: 0.8, ease: 'easeOut' }}
                 />
               </g>
@@ -350,14 +405,21 @@ export const TradingRoomStage: React.FC<TradingRoomStageProps> = ({
 
         {/* Mobile-friendly Active Speaker Caption below SVG */}
         {primarySpeaker && primaryRuntime?.currentSpeech && (
-          <div className="border-t border-slate-800 bg-[#111827] px-4 py-2.5 sm:hidden">
+          <div className="border-t border-slate-200 bg-slate-50 px-4 py-2.5 sm:hidden">
             <div className="flex items-center justify-between text-xs font-medium">
-              <span style={{ color: primarySpeaker.accentHex }}>{primarySpeaker.name}</span>
-              <span className="font-mono text-slate-400">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-slate-900">
+                <span
+                  aria-hidden="true"
+                  className="inline-block h-2 w-2 rounded-xs"
+                  style={{ backgroundColor: primarySpeaker.accentHex }}
+                />
+                {primarySpeaker.name}
+              </span>
+              <span className="font-mono text-slate-500">
                 {primaryRuntime.targetSymbol} · {primaryRuntime.lastSignal}
               </span>
             </div>
-            <p className="mt-1 text-xs text-slate-300">{primaryRuntime.currentSpeech}</p>
+            <p className="mt-1 text-xs text-slate-700">{primaryRuntime.currentSpeech}</p>
           </div>
         )}
       </div>

@@ -149,6 +149,8 @@ export interface TradeRecord {
   notionalUsdt: number;
   stopLossPrice: number;
   takeProfitPrice: number;
+  riskUsdt?: number;
+  capitalRiskPct?: number;
   venue: ExecutionVenue;
   status: 'OPEN' | 'CLOSED' | 'FILLED_LIVE';
   realizedPnl: number;

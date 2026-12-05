@@ -61,9 +61,9 @@ export const RobotAvatar: React.FC<RobotAvatarProps> = ({
           rx={isSelected ? 48 : 42}
           ry={15}
           fill="none"
-          stroke={isSelected ? '#38BDF8' : statusColor}
-          strokeWidth={isSelected ? 2 : 1.5}
-          strokeOpacity={isSelected ? 0.95 : 0.6}
+          stroke={isSelected ? '#0284C7' : statusColor}
+          strokeWidth={isSelected ? 2.2 : 1.6}
+          strokeOpacity={isSelected ? 0.95 : 0.7}
           animate={
             isSpeaker || isBusy
               ? { scale: [1, 1.07, 1], opacity: [0.45, 0.9, 0.45] }
@@ -76,8 +76,8 @@ export const RobotAvatar: React.FC<RobotAvatarProps> = ({
       {/* Ergonomic seat / chair backrest */}
       <path
         d="M -22 -4 C -24 -22, 24 -22, 22 -4 L 25 14 C 25 18, -25 18, -25 14 Z"
-        fill="#1E293B"
-        stroke="#334155"
+        fill="#CBD5E1"
+        stroke="#94A3B8"
         strokeWidth={1.2}
       />
 
@@ -103,23 +103,23 @@ export const RobotAvatar: React.FC<RobotAvatarProps> = ({
           width={36}
           height={28}
           rx={8}
-          fill="#162032"
-          stroke={isSelected ? '#38BDF8' : '#334155'}
+          fill="#FFFFFF"
+          stroke={isSelected ? '#0284C7' : '#94A3B8'}
           strokeWidth={1.4}
         />
         {/* Chest core plate */}
-        <rect x={-10} y={-15} width={20} height={13} rx={3} fill="#0B1120" stroke="#1E293B" strokeWidth={1} />
+        <rect x={-10} y={-15} width={20} height={13} rx={3} fill="#F1F5F9" stroke="#CBD5E1" strokeWidth={1} />
         <motion.circle
           cx={0}
           cy={-8.5}
           r={3.2}
           fill={statusColor}
-          animate={isBusy ? { opacity: [0.5, 1, 0.5] } : { opacity: 0.85 }}
+          animate={isBusy ? { opacity: [0.5, 1, 0.5] } : { opacity: 0.9 }}
           transition={{ duration: 1.1, repeat: Infinity }}
         />
 
         {/* Neck joint */}
-        <rect x={-5} y={-28} width={10} height={7} rx={2} fill="#334155" />
+        <rect x={-5} y={-28} width={10} height={7} rx={2} fill="#94A3B8" />
 
         {/* Head Antenna */}
         {agent.antennaType === 'spire' && (
@@ -140,11 +140,11 @@ export const RobotAvatar: React.FC<RobotAvatarProps> = ({
           <g>
             <line x1={0} y1={-56} x2={0} y2={-63} stroke="#64748B" strokeWidth={2} />
             <path d="M -8 -66 Q 0 -59 8 -66" fill="none" stroke={agent.accentHex} strokeWidth={2} />
-            <circle cx={0} cy={-66} r={2} fill="#F8FAFC" />
+            <circle cx={0} cy={-66} r={2} fill="#0F172A" />
           </g>
         )}
         {agent.antennaType === 'fin' && (
-          <path d="M -2 -56 L 4 -67 L 6 -56 Z" fill={agent.accentHex} opacity={0.9} />
+          <path d="M -2 -56 L 4 -67 L 6 -56 Z" fill={agent.accentHex} opacity={0.95} />
         )}
         {agent.antennaType === 'loop' && (
           <circle cx={0} cy={-62} r={5} fill="none" stroke={agent.accentHex} strokeWidth={1.8} />
@@ -157,17 +157,17 @@ export const RobotAvatar: React.FC<RobotAvatarProps> = ({
           width={34}
           height={28}
           rx={9}
-          fill="#1E293B"
-          stroke={isSelected ? '#38BDF8' : agent.accentHex}
-          strokeOpacity={isSelected ? 1 : 0.55}
-          strokeWidth={1.5}
+          fill="#FFFFFF"
+          stroke={isSelected ? '#0284C7' : agent.accentHex}
+          strokeOpacity={isSelected ? 1 : 0.85}
+          strokeWidth={1.6}
         />
         {/* Side ear pods */}
-        <rect x={-21} y={-47} width={4} height={11} rx={2} fill={agent.accentHex} opacity={0.8} />
-        <rect x={17} y={-47} width={4} height={11} rx={2} fill={agent.accentHex} opacity={0.8} />
+        <rect x={-21} y={-47} width={4} height={11} rx={2} fill={agent.accentHex} opacity={0.9} />
+        <rect x={17} y={-47} width={4} height={11} rx={2} fill={agent.accentHex} opacity={0.9} />
 
         {/* Visor screen */}
-        <rect x={-13} y={-49} width={26} height={14} rx={4} fill="#070B14" />
+        <rect x={-13} y={-49} width={26} height={14} rx={4} fill="#0F172A" />
 
         {/* Expressive Visor Eyes */}
         {agent.visorShape === 'bar' && (
@@ -233,16 +233,16 @@ export const RobotAvatar: React.FC<RobotAvatarProps> = ({
       {/* Trading Desk Workstation in front of robot */}
       <path
         d="M -36 8 L 36 8 L 42 26 L -42 26 Z"
-        fill="#0F172A"
-        stroke={isSelected ? '#38BDF8' : '#334155'}
-        strokeWidth={1.3}
+        fill="#E2E8F0"
+        stroke={isSelected ? '#0284C7' : '#94A3B8'}
+        strokeWidth={1.4}
       />
 
       {/* Left & Right Mechanical Arms resting on desk */}
       <motion.path
         d="M -18 -10 L -25 5 L -16 11"
         fill="none"
-        stroke="#475569"
+        stroke="#64748B"
         strokeWidth={4}
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -252,7 +252,7 @@ export const RobotAvatar: React.FC<RobotAvatarProps> = ({
       <motion.path
         d="M 18 -10 L 25 5 L 16 11"
         fill="none"
-        stroke="#475569"
+        stroke="#64748B"
         strokeWidth={4}
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -263,16 +263,16 @@ export const RobotAvatar: React.FC<RobotAvatarProps> = ({
       {/* Glowing Dual Desk Monitors */}
       <polygon
         points="-26,2 -4,0 -4,14 -28,15"
-        fill="#070B14"
+        fill="#0F172A"
         stroke={agent.accentHex}
-        strokeOpacity={0.65}
+        strokeOpacity={0.85}
         strokeWidth={1}
       />
       <polygon
         points="4,0 26,2 28,15 4,14"
-        fill="#070B14"
+        fill="#0F172A"
         stroke={agent.accentHex}
-        strokeOpacity={0.65}
+        strokeOpacity={0.85}
         strokeWidth={1}
       />
       {/* Mini chart lines on desk monitors */}
@@ -294,7 +294,7 @@ export const RobotAvatar: React.FC<RobotAvatarProps> = ({
         x={0}
         y={41}
         textAnchor="middle"
-        fill="#F8FAFC"
+        fill="#0F172A"
         fontSize="11.5"
         fontWeight="600"
         style={{ fontFamily: 'Plus Jakarta Sans, sans-serif' }}
@@ -305,7 +305,7 @@ export const RobotAvatar: React.FC<RobotAvatarProps> = ({
         x={0}
         y={54}
         textAnchor="middle"
-        fill="#94A3B8"
+        fill="#475569"
         fontSize="9.5"
         style={{ fontFamily: 'JetBrains Mono, monospace' }}
       >

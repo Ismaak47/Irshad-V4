@@ -8,6 +8,7 @@ interface AgentRosterPanelProps {
   agents: AgentProfile[];
   agentStates: Record<string, AgentRuntimeState>;
   isRunningCycle: boolean;
+  isTradingHalted?: boolean;
   freeModels?: OpenRouterModelOption[];
   onChangeModel: (agentId: string, model: string) => void;
   onRunSingleAgent: (agentId: string) => void;
@@ -18,6 +19,7 @@ export const AgentRosterPanel: React.FC<AgentRosterPanelProps> = ({
   agents,
   agentStates,
   isRunningCycle,
+  isTradingHalted = false,
   freeModels = FREE_OPENROUTER_MODELS,
   onChangeModel,
   onRunSingleAgent,
@@ -26,20 +28,20 @@ export const AgentRosterPanel: React.FC<AgentRosterPanelProps> = ({
   return (
     <section
       aria-label="10 Autonomous Trading Agents Roster"
-      className="overflow-hidden rounded-xl border border-slate-800 bg-[#111827]"
+      className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs"
     >
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 px-5 py-4">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 px-5 py-4">
         <div>
-          <h2 className="font-display text-base font-semibold text-slate-50">
+          <h2 className="font-display text-base font-semibold text-slate-900">
             10 Autonomous Agent Roster
           </h2>
-          <p className="mt-0.5 text-xs text-slate-400">
+          <p className="mt-0.5 text-xs text-slate-500">
             Assign free-tier OpenRouter LLM models per desk strategist or run individual market analyses
           </p>
         </div>
 
         <div className="flex items-center gap-2">
-          <label htmlFor="bulk-model-select" className="text-xs text-slate-400 whitespace-nowrap">
+          <label htmlFor="bulk-model-select" className="text-xs text-slate-600 whitespace-nowrap">
             Apply to all 10:
           </label>
           <select
@@ -48,7 +50,7 @@ export const AgentRosterPanel: React.FC<AgentRosterPanelProps> = ({
             onChange={(e) => {
               if (e.target.value) onAssignAllFreeModel(e.target.value);
             }}
-            className="rounded-lg border border-slate-700 bg-[#0B0F17] px-3 py-1.5 text-xs text-slate-100 focus:border-sky-500 focus:outline-none"
+            className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs text-slate-900 focus:border-sky-600 focus:bg-white focus:outline-none"
           >
             <option value="" disabled>
               Select free-tier model...
@@ -65,7 +67,7 @@ export const AgentRosterPanel: React.FC<AgentRosterPanelProps> = ({
       <div className="overflow-x-auto">
         <table className="w-full border-collapse text-left text-xs">
           <thead>
-            <tr className="border-b border-slate-800 bg-[#0B0F17]/70 text-slate-400">
+            <tr className="border-b border-slate-200 bg-slate-50 text-slate-600">
               <th className="px-4 py-3 font-medium">Seat &amp; Agent</th>
               <th className="px-4 py-3 font-medium">Role &amp; Strategy</th>
               <th className="px-4 py-3 font-medium">Primary Pair</th>
@@ -76,7 +78,7 @@ export const AgentRosterPanel: React.FC<AgentRosterPanelProps> = ({
               <th className="px-4 py-3 font-medium text-right">Action</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-800/70">
+          <tbody className="divide-y divide-slate-200">
             {agents.map((agent) => {
               const runtime = agentStates[agent.id];
               const winRate =
@@ -85,7 +87,7 @@ export const AgentRosterPanel: React.FC<AgentRosterPanelProps> = ({
                   : 'No closed';
 
               return (
-                <tr key={agent.id} className="hover:bg-slate-800/30 transition-colors">
+                <tr key={agent.id} className="hover:bg-slate-50 transition-colors">
                   <td className="px-4 py-3 whitespace-nowrap">
                     <div className="flex items-center gap-2">
                       <span
@@ -94,7 +96,7 @@ export const AgentRosterPanel: React.FC<AgentRosterPanelProps> = ({
                         style={{ backgroundColor: agent.accentHex }}
                       />
                       <div>
-                        <div className="font-display font-semibold text-slate-100">
+                        <div className="font-display font-semibold text-slate-900">
                           {agent.name}
                         </div>
                         <div className="font-mono text-[11px] text-slate-500">
@@ -104,12 +106,12 @@ export const AgentRosterPanel: React.FC<AgentRosterPanelProps> = ({
                     </div>
                   </td>
                   <td className="px-4 py-3 max-w-[260px]">
-                    <div className="font-medium text-slate-200">{agent.role}</div>
-                    <div className="mt-0.5 text-[11px] text-slate-400 truncate">
+                    <div className="font-medium text-slate-800">{agent.role}</div>
+                    <div className="mt-0.5 text-[11px] text-slate-500 truncate">
                       {agent.specialty}
                     </div>
                   </td>
-                  <td className="px-4 py-3 font-mono text-slate-200 whitespace-nowrap">
+                  <td className="px-4 py-3 font-mono text-slate-800 whitespace-nowrap">
                     {agent.primarySymbol}
                   </td>
                   <td className="px-4 py-3">
@@ -117,7 +119,7 @@ export const AgentRosterPanel: React.FC<AgentRosterPanelProps> = ({
                       aria-label={`OpenRouter model for ${agent.name}`}
                       value={runtime.model}
                       onChange={(e) => onChangeModel(agent.id, e.target.value)}
-                      className="w-56 rounded-lg border border-slate-700 bg-[#0B0F17] px-2.5 py-1.5 text-xs text-slate-100 focus:border-sky-500 focus:outline-none"
+                      className="w-56 rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-900 focus:border-sky-600 focus:bg-white focus:outline-none"
                     >
                       {freeModels.map((m) => (
                         <option key={m.id} value={m.id}>
@@ -130,27 +132,27 @@ export const AgentRosterPanel: React.FC<AgentRosterPanelProps> = ({
                     <span
                       className={`font-semibold ${
                         runtime.lastSignal === 'BUY'
-                          ? 'text-emerald-400'
+                          ? 'text-emerald-600'
                           : runtime.lastSignal === 'SELL'
-                          ? 'text-rose-400'
-                          : 'text-slate-300'
+                          ? 'text-rose-600'
+                          : 'text-slate-700'
                       }`}
                     >
                       {runtime.lastSignal}
                     </span>
-                    <span className="mx-1 text-slate-600">·</span>
-                    <span className="text-slate-400">{runtime.confidence}%</span>
+                    <span className="mx-1 text-slate-400">·</span>
+                    <span className="text-slate-600">{runtime.confidence}%</span>
                   </td>
-                  <td className="px-4 py-3 text-right font-mono text-slate-300 whitespace-nowrap tabular-nums">
+                  <td className="px-4 py-3 text-right font-mono text-slate-700 whitespace-nowrap tabular-nums">
                     {runtime.tradesCount} ({winRate})
                   </td>
                   <td
                     className={`px-4 py-3 text-right font-mono font-semibold whitespace-nowrap tabular-nums ${
                       runtime.realizedPnl > 0
-                        ? 'text-emerald-400'
+                        ? 'text-emerald-600'
                         : runtime.realizedPnl < 0
-                        ? 'text-rose-400'
-                        : 'text-slate-300'
+                        ? 'text-rose-600'
+                        : 'text-slate-700'
                     }`}
                   >
                     {formatUsdSigned(runtime.realizedPnl)}
@@ -158,11 +160,11 @@ export const AgentRosterPanel: React.FC<AgentRosterPanelProps> = ({
                   <td className="px-4 py-3 text-right whitespace-nowrap">
                     <button
                       type="button"
-                      disabled={isRunningCycle}
+                      disabled={isRunningCycle || isTradingHalted}
                       onClick={() => onRunSingleAgent(agent.id)}
-                      className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-[#0B0F17] px-2.5 py-1 text-[11px] font-medium text-slate-200 transition-colors hover:border-slate-500 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+                      className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 transition-colors hover:border-slate-400 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      <Play className="h-3 w-3 text-sky-400" />
+                      <Play className="h-3 w-3 text-sky-600" />
                       Run
                     </button>
                   </td>

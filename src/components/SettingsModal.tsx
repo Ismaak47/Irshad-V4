@@ -121,31 +121,34 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
+    const safeStartingBalance = Math.min(1000000, Math.max(5, Number(draft.paperStartingBalance) || 20));
+    const safeMaxOrder = Math.min(25000, Math.max(0.5, Number(draft.maxTradeUsdt) || 4));
     onSaveSettings({
       ...draft,
       openRouterKey: draft.openRouterKey.trim(),
       binanceApiKey: draft.binanceApiKey.trim(),
       binanceApiSecret: draft.binanceApiSecret.trim(),
-      maxTradeUsdt: Math.min(25000, Math.max(10, Number(draft.maxTradeUsdt) || 250)),
+      maxTradeUsdt: safeMaxOrder,
+      paperStartingBalance: safeStartingBalance,
     });
     onClose();
   };
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
       aria-labelledby="settings-modal-title"
     >
-      <div className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-slate-700 bg-[#111827] shadow-2xl">
+      <div className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-slate-800 px-6 py-4">
+        <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
           <div>
-            <h2 id="settings-modal-title" className="font-display text-lg font-semibold text-slate-50">
+            <h2 id="settings-modal-title" className="font-display text-lg font-semibold text-slate-900">
               API Keys &amp; Execution Settings
             </h2>
-            <p className="mt-0.5 text-xs text-slate-400">
+            <p className="mt-0.5 text-xs text-slate-500">
               Keys stay in session memory and are proxied securely through the backend server—never stored in plain browser storage.
             </p>
           </div>
@@ -153,7 +156,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close settings"
-            className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-800 hover:text-slate-100"
+            className="rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900"
           >
             <X className="h-5 w-5" />
           </button>
@@ -162,41 +165,41 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         {/* Scrollable Form Body */}
         <form onSubmit={handleSave} className="flex-1 space-y-6 overflow-y-auto px-6 py-5">
           {/* Section 1: OpenRouter Free-Tier API */}
-          <div className="space-y-4 border-b border-slate-800 pb-6">
+          <div className="space-y-4 border-b border-slate-200 pb-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="font-display text-sm font-semibold text-slate-100">
+              <h3 className="font-display text-sm font-semibold text-slate-900">
                 1. OpenRouter AI Key (Free-Tier Models Supported)
               </h3>
               <a
                 href="https://openrouter.ai/keys"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-xs font-medium text-sky-400 hover:text-sky-300 hover:underline"
+                className="inline-flex items-center gap-1 text-xs font-medium text-sky-600 hover:text-sky-700 hover:underline"
               >
                 Get Free OpenRouter Key
                 <ExternalLink className="h-3 w-3" />
               </a>
             </div>
 
-            <div className="rounded-lg border border-slate-800 bg-[#0B0F17] p-3.5 text-xs leading-relaxed text-slate-300">
-              <p className="font-medium text-slate-100">How to get a free OpenRouter API key:</p>
-              <ol className="mt-1.5 list-decimal space-y-1 pl-4 text-slate-400">
+            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3.5 text-xs leading-relaxed text-slate-600">
+              <p className="font-medium text-slate-900">How to get a free OpenRouter API key:</p>
+              <ol className="mt-1.5 list-decimal space-y-1 pl-4 text-slate-600">
                 <li>
                   Create a free account at{' '}
                   <a
                     href="https://openrouter.ai"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-sky-400 hover:underline"
+                    className="font-medium text-sky-600 hover:underline"
                   >
                     openrouter.ai
                   </a>{' '}
-                  (no credit card required for <code className="font-mono text-slate-200">:free</code> models).
+                  (no credit card required for <code className="font-mono text-slate-800">:free</code> models).
                 </li>
                 <li>
-                  Open <strong className="text-slate-200">Keys</strong> and click{' '}
-                  <strong className="text-slate-200">Create Key</strong> (starts with{' '}
-                  <code className="font-mono text-slate-200">sk-or-v1-...</code>).
+                  Open <strong className="text-slate-900">Keys</strong> and click{' '}
+                  <strong className="text-slate-900">Create Key</strong> (starts with{' '}
+                  <code className="font-mono text-slate-800">sk-or-v1-...</code>).
                 </li>
                 <li>
                   All 10 agents default to active free-tier models such as Gemma 4 31B Free, Nemotron 3 Ultra Free, ERNIE 5.5 Flash Free, and OpenRouter Free Router—with automatic failover if a model hits rate limits.
@@ -205,10 +208,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
 
             <div>
-              <label htmlFor="openrouter-key-input" className="block text-xs font-medium text-slate-300">
+              <label htmlFor="openrouter-key-input" className="block text-xs font-medium text-slate-700">
                 OpenRouter API Key{' '}
                 {envStatus.hasServerOpenRouterKey && !draft.openRouterKey && (
-                  <span className="text-emerald-400">(Server environment key detected)</span>
+                  <span className="text-emerald-600">(Server environment key detected)</span>
                 )}
               </label>
               <div className="mt-1.5 flex items-center gap-2">
@@ -220,13 +223,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     onChange={(e) => setDraft({ ...draft, openRouterKey: e.target.value })}
                     placeholder="sk-or-v1-..."
                     autoComplete="off"
-                    className="w-full rounded-lg border border-slate-700 bg-[#0B0F17] py-2 pl-3 pr-10 font-mono text-xs text-slate-100 placeholder:text-slate-600 focus:border-sky-500 focus:outline-none"
+                    className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-3 pr-10 font-mono text-xs text-slate-900 placeholder:text-slate-400 focus:border-sky-600 focus:outline-none"
                   />
                   <button
                     type="button"
                     onClick={() => setShowOpenRouter((v) => !v)}
                     aria-label={showOpenRouter ? 'Hide OpenRouter key' : 'Show OpenRouter key'}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-800"
                   >
                     {showOpenRouter ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
@@ -235,7 +238,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   type="button"
                   onClick={handleTestOpenRouter}
                   disabled={orTestStatus.state === 'testing'}
-                  className="rounded-lg border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-medium text-slate-100 transition-colors hover:bg-slate-700 whitespace-nowrap shrink-0"
+                  className="rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-2 text-xs font-medium text-slate-800 transition-colors hover:bg-slate-100 whitespace-nowrap shrink-0"
                 >
                   {orTestStatus.state === 'testing' ? 'Testing...' : 'Test Connection'}
                 </button>
@@ -244,10 +247,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <div
                   className={`mt-2 flex items-center gap-1.5 text-xs ${
                     orTestStatus.state === 'ok'
-                      ? 'text-emerald-400'
+                      ? 'text-emerald-600'
                       : orTestStatus.state === 'error'
-                      ? 'text-rose-400'
-                      : 'text-slate-400'
+                      ? 'text-rose-600'
+                      : 'text-slate-500'
                   }`}
                 >
                   {orTestStatus.state === 'ok' && <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />}
@@ -259,9 +262,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
 
           {/* Section 2: Binance Exchange API */}
-          <div className="space-y-4 border-b border-slate-800 pb-6">
+          <div className="space-y-4 border-b border-slate-200 pb-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="font-display text-sm font-semibold text-slate-100">
+              <h3 className="font-display text-sm font-semibold text-slate-900">
                 2. Exchange Execution &amp; Binance API Keys
               </h3>
               <div className="flex items-center gap-4">
@@ -269,7 +272,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   href="https://testnet.binance.vision/"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-xs font-medium text-sky-400 hover:text-sky-300 hover:underline"
+                  className="inline-flex items-center gap-1 text-xs font-medium text-sky-600 hover:text-sky-700 hover:underline"
                 >
                   Free Binance Testnet Keys
                   <ExternalLink className="h-3 w-3" />
@@ -278,7 +281,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   href="https://www.binance.com/en/my/settings/api-management"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-xs font-medium text-slate-400 hover:text-slate-200 hover:underline"
+                  className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-slate-900 hover:underline"
                 >
                   Binance Live API
                   <ExternalLink className="h-3 w-3" />
@@ -286,27 +289,27 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
             </div>
 
-            <div className="rounded-lg border border-slate-800 bg-[#0B0F17] p-3.5 text-xs leading-relaxed text-slate-300">
-              <p className="font-medium text-slate-100">Where to obtain free exchange API keys:</p>
-              <ul className="mt-1.5 list-disc space-y-1 pl-4 text-slate-400">
+            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3.5 text-xs leading-relaxed text-slate-600">
+              <p className="font-medium text-slate-900">Where to obtain free exchange API keys:</p>
+              <ul className="mt-1.5 list-disc space-y-1 pl-4 text-slate-600">
                 <li>
-                  <strong className="text-slate-200">Free Spot Testnet (Recommended):</strong> Visit{' '}
+                  <strong className="text-slate-900">Free Spot Testnet (Recommended):</strong> Visit{' '}
                   <a
                     href="https://testnet.binance.vision/"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-sky-400 hover:underline"
+                    className="font-medium text-sky-600 hover:underline"
                   >
                     testnet.binance.vision
                   </a>
                   , sign in with GitHub, and click{' '}
-                  <strong className="text-slate-200">Generate HMAC_SHA256 Key</strong> to get virtual USDT &amp; BTC balances for real API order routing at zero cost.
+                  <strong className="text-slate-900">Generate HMAC_SHA256 Key</strong> to get virtual USDT &amp; BTC balances for real API order routing at zero cost.
                 </li>
                 <li>
-                  <strong className="text-slate-200">Paper Desk (No Keys Needed):</strong> Tracks real live Binance market prices with simulated instant fills.
+                  <strong className="text-slate-900">Paper Desk (No Keys Needed):</strong> Tracks real live Binance market prices with simulated instant fills.
                 </li>
                 <li>
-                  <strong className="text-slate-200">Binance Live Spot:</strong> Create an API key in Binance API Management with{' '}
+                  <strong className="text-slate-900">Binance Live Spot:</strong> Create an API key in Binance API Management with{' '}
                   <em>Enable Reading</em> and <em>Enable Spot &amp; Margin Trading</em> (leave withdrawals disabled).
                 </li>
               </ul>
@@ -314,7 +317,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
             {/* Venue Segmented Selector */}
             <div>
-              <span className="block text-xs font-medium text-slate-300">Execution Venue</span>
+              <span className="block text-xs font-medium text-slate-700">Execution Venue</span>
               <div className="mt-1.5 grid grid-cols-3 gap-2">
                 {(
                   [
@@ -329,12 +332,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     onClick={() => setDraft({ ...draft, venue: v.id })}
                     className={`rounded-lg border px-3 py-2.5 text-left transition-colors ${
                       draft.venue === v.id
-                        ? 'border-sky-500 bg-sky-500/10 text-slate-50'
-                        : 'border-slate-800 bg-[#0B0F17] text-slate-300 hover:border-slate-700'
+                        ? 'border-sky-600 bg-sky-50 text-sky-950'
+                        : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300'
                     }`}
                   >
                     <div className="text-xs font-semibold">{v.label}</div>
-                    <div className="mt-0.5 text-[11px] text-slate-400">{v.sub}</div>
+                    <div className="mt-0.5 text-[11px] text-slate-500">{v.sub}</div>
                   </button>
                 ))}
               </div>
@@ -342,7 +345,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
-                <label htmlFor="binance-key-input" className="block text-xs font-medium text-slate-300">
+                <label htmlFor="binance-key-input" className="block text-xs font-medium text-slate-700">
                   Binance API Key
                 </label>
                 <input
@@ -352,12 +355,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   onChange={(e) => setDraft({ ...draft, binanceApiKey: e.target.value })}
                   placeholder="Enter Binance API Key..."
                   autoComplete="off"
-                  className="mt-1.5 w-full rounded-lg border border-slate-700 bg-[#0B0F17] px-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-600 focus:border-sky-500 focus:outline-none"
+                  className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-900 placeholder:text-slate-400 focus:border-sky-600 focus:outline-none"
                 />
               </div>
 
               <div>
-                <label htmlFor="binance-secret-input" className="block text-xs font-medium text-slate-300">
+                <label htmlFor="binance-secret-input" className="block text-xs font-medium text-slate-700">
                   Binance Secret Key
                 </label>
                 <div className="relative mt-1.5">
@@ -368,13 +371,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     onChange={(e) => setDraft({ ...draft, binanceApiSecret: e.target.value })}
                     placeholder="Enter Binance Secret..."
                     autoComplete="off"
-                    className="w-full rounded-lg border border-slate-700 bg-[#0B0F17] py-2 pl-3 pr-10 font-mono text-xs text-slate-100 placeholder:text-slate-600 focus:border-sky-500 focus:outline-none"
+                    className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-3 pr-10 font-mono text-xs text-slate-900 placeholder:text-slate-400 focus:border-sky-600 focus:outline-none"
                   />
                   <button
                     type="button"
                     onClick={() => setShowBinanceSecret((v) => !v)}
                     aria-label={showBinanceSecret ? 'Hide Binance secret' : 'Show Binance secret'}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-800"
                   >
                     {showBinanceSecret ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
@@ -387,7 +390,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 type="button"
                 onClick={handleTestBinance}
                 disabled={bnTestStatus.state === 'testing'}
-                className="rounded-lg border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-medium text-slate-100 transition-colors hover:bg-slate-700 whitespace-nowrap shrink-0"
+                className="rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-2 text-xs font-medium text-slate-800 transition-colors hover:bg-slate-100 whitespace-nowrap shrink-0"
               >
                 {bnTestStatus.state === 'testing'
                   ? 'Testing...'
@@ -398,10 +401,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <div
                   className={`flex items-center gap-1.5 text-xs ${
                     bnTestStatus.state === 'ok'
-                      ? 'text-emerald-400'
+                      ? 'text-emerald-600'
                       : bnTestStatus.state === 'error'
-                      ? 'text-rose-400'
-                      : 'text-slate-400'
+                      ? 'text-rose-600'
+                      : 'text-slate-500'
                   }`}
                 >
                   {bnTestStatus.state === 'ok' && <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />}
@@ -412,9 +415,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
 
             {bnTestStatus.balances && bnTestStatus.balances.length > 0 && (
-              <div className="rounded-lg border border-slate-800 bg-[#0B0F17] p-3">
-                <div className="text-[11px] font-medium text-slate-400">Account Balances</div>
-                <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 font-mono text-xs text-slate-200 tabular-nums">
+              <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                <div className="text-[11px] font-medium text-slate-500">Account Balances</div>
+                <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 font-mono text-xs text-slate-800 tabular-nums">
                   {bnTestStatus.balances.map((b) => (
                     <span key={b.asset}>
                       {b.asset}: {Number(b.free).toFixed(4)}
@@ -428,52 +431,67 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           {/* Section 3: Risk & Order Sizing */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label htmlFor="max-trade-usdt" className="block text-xs font-medium text-slate-300">
+              <label htmlFor="max-trade-usdt" className="block text-xs font-medium text-slate-700">
                 Max Order Size (USDT per Trade)
               </label>
               <input
                 id="max-trade-usdt"
                 type="number"
-                min={10}
+                min={0.5}
                 max={25000}
-                step={10}
+                step={0.5}
                 value={draft.maxTradeUsdt}
                 onChange={(e) => setDraft({ ...draft, maxTradeUsdt: Number(e.target.value) })}
-                className="mt-1.5 w-full rounded-lg border border-slate-700 bg-[#0B0F17] px-3 py-2 font-mono text-xs text-slate-100 focus:border-sky-500 focus:outline-none"
+                className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-900 focus:border-sky-600 focus:outline-none"
               />
+              <p className="mt-1 text-[11px] text-slate-500">
+                {draft.paperStartingBalance > 0
+                  ? `${((Math.min(draft.maxTradeUsdt, draft.paperStartingBalance * 0.5) / draft.paperStartingBalance) * 100).toFixed(1)}% max allocation of $${draft.paperStartingBalance.toFixed(2)} capital (1.5% max risk/trade)`
+                  : 'Proportional to starting equity'}
+              </p>
             </div>
 
             <div>
-              <label htmlFor="paper-equity" className="block text-xs font-medium text-slate-300">
+              <label htmlFor="paper-equity" className="block text-xs font-medium text-slate-700">
                 Paper Desk Starting Equity (USDT)
               </label>
               <input
                 id="paper-equity"
                 type="number"
-                min={500}
+                min={5}
                 max={1000000}
-                step={500}
+                step={1}
                 value={draft.paperStartingBalance}
-                onChange={(e) =>
-                  setDraft({ ...draft, paperStartingBalance: Math.max(500, Number(e.target.value) || 25000) })
-                }
-                className="mt-1.5 w-full rounded-lg border border-slate-700 bg-[#0B0F17] px-3 py-2 font-mono text-xs text-slate-100 focus:border-sky-500 focus:outline-none"
+                onChange={(e) => {
+                  const nextBal = Math.max(5, Number(e.target.value) || 20);
+                  const suggestedMax = Number(Math.max(1, nextBal * 0.2).toFixed(2));
+                  setDraft({
+                    ...draft,
+                    paperStartingBalance: nextBal,
+                    maxTradeUsdt:
+                      draft.maxTradeUsdt > nextBal * 0.5 ? suggestedMax : draft.maxTradeUsdt,
+                  });
+                }}
+                className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-900 focus:border-sky-600 focus:outline-none"
               />
+              <p className="mt-1 text-[11px] text-slate-500">
+                Base capital for Paper Desk Net Equity, sizing, and risk ratios
+              </p>
             </div>
           </div>
 
           {/* Footer Actions */}
-          <div className="flex items-center justify-end gap-3 border-t border-slate-800 pt-4">
+          <div className="flex items-center justify-end gap-3 border-t border-slate-200 pt-4">
             <button
               type="button"
               onClick={onClose}
-              className="rounded-lg border border-slate-700 bg-transparent px-4 py-2 text-xs font-medium text-slate-300 transition-colors hover:bg-slate-800"
+              className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="rounded-lg bg-sky-500 px-5 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-sky-400"
+              className="rounded-lg bg-sky-600 px-5 py-2 text-xs font-semibold text-white transition-colors hover:bg-sky-700"
             >
               Save Settings
             </button>

@@ -17,6 +17,7 @@ interface AgentInspectorPanelProps {
   agent: AgentProfile;
   runtime: AgentRuntimeState;
   isBusy: boolean;
+  isTradingHalted?: boolean;
   hasOpenRouterKey: boolean;
   freeModels?: OpenRouterModelOption[];
   ticker?: MarketTicker;
@@ -59,6 +60,7 @@ export const AgentInspectorPanel: React.FC<AgentInspectorPanelProps> = ({
   agent,
   runtime,
   isBusy,
+  isTradingHalted = false,
   hasOpenRouterKey,
   freeModels = FREE_OPENROUTER_MODELS,
   ticker,
@@ -136,19 +138,19 @@ export const AgentInspectorPanel: React.FC<AgentInspectorPanelProps> = ({
 
   const rsiValue = technicals?.rsi14 ?? 50;
   const rsiClass =
-    rsiValue >= 70 ? 'text-rose-400' : rsiValue <= 30 ? 'text-emerald-400' : 'text-slate-100';
+    rsiValue >= 70 ? 'text-rose-600' : rsiValue <= 30 ? 'text-emerald-600' : 'text-slate-900';
 
   const biasClass =
     technicals?.trendBias === 'BULLISH'
-      ? 'text-emerald-400'
+      ? 'text-emerald-600'
       : technicals?.trendBias === 'BEARISH'
-      ? 'text-rose-400'
-      : 'text-slate-300';
+      ? 'text-rose-600'
+      : 'text-slate-600';
 
   return (
     <section
       aria-label="Selected Agent Strategy Inspector"
-      className="flex h-full flex-col rounded-xl border border-slate-800 bg-[#111827] p-5"
+      className="flex h-full flex-col rounded-xl border border-slate-200 bg-white p-5 shadow-xs"
     >
       <div className="flex items-start justify-between gap-3">
         <div>
@@ -158,58 +160,58 @@ export const AgentInspectorPanel: React.FC<AgentInspectorPanelProps> = ({
               className="inline-block h-2.5 w-2.5 rounded-sm"
               style={{ backgroundColor: agent.accentHex }}
             />
-            <h2 className="font-display text-base font-semibold text-slate-50">{agent.name}</h2>
+            <h2 className="font-display text-base font-semibold text-slate-900">{agent.name}</h2>
           </div>
-          <p className="mt-0.5 text-xs text-slate-400">
+          <p className="mt-0.5 text-xs text-slate-500">
             Seat {agent.seatNumber} · {agent.role} · {agent.specialty}
           </p>
         </div>
 
         <button
           type="button"
-          disabled={isBusy}
+          disabled={isBusy || isTradingHalted}
           onClick={() => onRunSingleAgent(agent.id)}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-100 transition-colors hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-800 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap shrink-0"
         >
-          <Play className="h-3 w-3 text-sky-400" />
+          <Play className="h-3 w-3 text-sky-600" />
           Analyze Now
         </button>
       </div>
 
       {/* Strategy Mandate */}
-      <p className="mt-3 text-xs leading-relaxed text-slate-300">{agent.strategyStyle}</p>
+      <p className="mt-3 text-xs leading-relaxed text-slate-600">{agent.strategyStyle}</p>
 
       {/* Live Metrics Grid */}
-      <div className="mt-4 grid grid-cols-3 gap-px overflow-hidden rounded-lg border border-slate-800 bg-slate-800">
-        <div className="bg-[#0B0F17] px-3 py-2.5">
-          <div className="text-[11px] text-slate-400">Signal</div>
+      <div className="mt-4 grid grid-cols-3 gap-px overflow-hidden rounded-lg border border-slate-200 bg-slate-200">
+        <div className="bg-slate-50 px-3 py-2.5">
+          <div className="text-[11px] text-slate-500">Signal</div>
           <div
             className={`mt-0.5 font-mono text-sm font-semibold tabular-nums ${
               runtime.lastSignal === 'BUY'
-                ? 'text-emerald-400'
+                ? 'text-emerald-600'
                 : runtime.lastSignal === 'SELL'
-                ? 'text-rose-400'
-                : 'text-slate-200'
+                ? 'text-rose-600'
+                : 'text-slate-800'
             }`}
           >
             {runtime.lastSignal} ({runtime.confidence}%)
           </div>
         </div>
-        <div className="bg-[#0B0F17] px-3 py-2.5">
-          <div className="text-[11px] text-slate-400">Trades / Win</div>
-          <div className="mt-0.5 font-mono text-sm font-semibold text-slate-100 tabular-nums">
+        <div className="bg-slate-50 px-3 py-2.5">
+          <div className="text-[11px] text-slate-500">Trades / Win</div>
+          <div className="mt-0.5 font-mono text-sm font-semibold text-slate-900 tabular-nums">
             {runtime.tradesCount} · {winRate}
           </div>
         </div>
-        <div className="bg-[#0B0F17] px-3 py-2.5">
-          <div className="text-[11px] text-slate-400">Agent P&amp;L</div>
+        <div className="bg-slate-50 px-3 py-2.5">
+          <div className="text-[11px] text-slate-500">Agent P&amp;L</div>
           <div
             className={`mt-0.5 font-mono text-sm font-semibold tabular-nums ${
               runtime.realizedPnl > 0
-                ? 'text-emerald-400'
+                ? 'text-emerald-600'
                 : runtime.realizedPnl < 0
-                ? 'text-rose-400'
-                : 'text-slate-100'
+                ? 'text-rose-600'
+                : 'text-slate-900'
             }`}
           >
             {formatUsdSigned(runtime.realizedPnl)}
@@ -218,29 +220,29 @@ export const AgentInspectorPanel: React.FC<AgentInspectorPanelProps> = ({
       </div>
 
       {/* Latest Speech / Thesis */}
-      <div className="mt-4 border-t border-slate-800 pt-3.5">
-        <div className="text-[11px] font-medium text-slate-400">
+      <div className="mt-4 border-t border-slate-200 pt-3.5">
+        <div className="text-[11px] font-medium text-slate-500">
           Latest Desk Output ({activeSymbol})
         </div>
-        <p className="mt-1 text-xs leading-relaxed text-slate-200">
+        <p className="mt-1 text-xs leading-relaxed text-slate-700">
           {runtime.currentSpeech || 'Ready on the desk. Run a debate round to generate live strategy output.'}
         </p>
       </div>
 
       {/* OpenRouter Model Selector */}
-      <div className="mt-4 border-t border-slate-800 pt-3.5">
+      <div className="mt-4 border-t border-slate-200 pt-3.5">
         <label
           htmlFor={`inspector-model-${agent.id}`}
-          className="flex items-center gap-1.5 text-[11px] font-medium text-slate-400"
+          className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500"
         >
-          <Cpu className="h-3.5 w-3.5 text-slate-400" />
+          <Cpu className="h-3.5 w-3.5 text-slate-500" />
           OpenRouter Model ({hasOpenRouterKey ? 'Live LLM' : 'Ready for Key'})
         </label>
         <select
           id={`inspector-model-${agent.id}`}
           value={runtime.model}
           onChange={(e) => onChangeModel(agent.id, e.target.value)}
-          className="mt-1.5 w-full rounded-lg border border-slate-700 bg-[#0B0F17] px-3 py-2 text-xs text-slate-100 focus:border-sky-500 focus:outline-none"
+          className="mt-1.5 w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-xs text-slate-900 focus:border-sky-600 focus:bg-white focus:outline-none"
         >
           {freeModels.map((m) => (
             <option key={m.id} value={m.id}>
@@ -251,20 +253,20 @@ export const AgentInspectorPanel: React.FC<AgentInspectorPanelProps> = ({
       </div>
 
       {/* Live Crypto Market Chart Panel directly below OpenRouter Model selector */}
-      <div className="mt-4 border-t border-slate-800 pt-4">
+      <div className="mt-4 border-t border-slate-200 pt-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <div className="flex items-baseline gap-2">
-              <span className="font-mono text-xs font-semibold text-slate-100">
+              <span className="font-mono text-xs font-semibold text-slate-900">
                 {activeSymbol}
               </span>
-              <span className="font-mono text-sm font-semibold text-slate-50 tabular-nums">
+              <span className="font-mono text-sm font-semibold text-slate-950 tabular-nums">
                 {ticker ? formatPrice(ticker.lastPrice) : 'Loading...'}
               </span>
               {ticker && (
                 <span
-                  className={`font-mono text-[11px] font-medium tabular-nums ${
-                    ticker.priceChangePercent >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                  className={`font-mono text-[11px] font-semibold tabular-nums ${
+                    ticker.priceChangePercent >= 0 ? 'text-emerald-600' : 'text-rose-600'
                   }`}
                 >
                   {ticker.priceChangePercent >= 0 ? '+' : ''}
@@ -272,14 +274,14 @@ export const AgentInspectorPanel: React.FC<AgentInspectorPanelProps> = ({
                 </span>
               )}
             </div>
-            <div className="mt-0.5 text-[11px] text-slate-400">
+            <div className="mt-0.5 text-[11px] text-slate-500">
               <span>
                 {ticker?.source === 'coingecko-live' ? 'CoinGecko Live Feed' : 'Binance Spot Feed'}
               </span>
               {technicals && (
                 <>
                   <span aria-hidden="true" className="mx-1.5">·</span>
-                  <span className={`font-mono font-medium ${biasClass}`}>
+                  <span className={`font-mono font-semibold ${biasClass}`}>
                     {technicals.trendBias}
                   </span>
                 </>
@@ -290,7 +292,7 @@ export const AgentInspectorPanel: React.FC<AgentInspectorPanelProps> = ({
           <div
             role="group"
             aria-label="Chart timeframe"
-            className="flex items-center rounded-lg border border-slate-800 bg-[#0B0F17] p-0.5"
+            className="flex items-center rounded-lg border border-slate-200 bg-slate-100 p-0.5"
           >
             {TIMEFRAMES.map((tf) => (
               <button
@@ -299,8 +301,8 @@ export const AgentInspectorPanel: React.FC<AgentInspectorPanelProps> = ({
                 onClick={() => onChangeTimeframe(tf)}
                 className={`rounded-md px-2.5 py-1 font-mono text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 ${
                   timeframe === tf
-                    ? 'bg-slate-800 text-slate-50'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
                 {tf}
@@ -310,23 +312,23 @@ export const AgentInspectorPanel: React.FC<AgentInspectorPanelProps> = ({
         </div>
 
         {/* Chart Legend & OHLC Readout */}
-        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 font-mono text-[10.5px] text-slate-400 tabular-nums">
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 font-mono text-[10.5px] text-slate-500 tabular-nums">
           <div className="flex items-center gap-3">
             <span className="inline-flex items-center gap-1">
-              <span aria-hidden="true" className="inline-block h-0.5 w-2.5 bg-sky-400" />
+              <span aria-hidden="true" className="inline-block h-0.5 w-2.5 bg-sky-600" />
               EMA9
             </span>
             <span className="inline-flex items-center gap-1">
-              <span aria-hidden="true" className="inline-block h-0.5 w-2.5 bg-amber-400" />
+              <span aria-hidden="true" className="inline-block h-0.5 w-2.5 bg-amber-600" />
               EMA21
             </span>
             <span className="inline-flex items-center gap-1">
-              <span aria-hidden="true" className="inline-block h-0.5 w-2.5 border-b border-dashed border-violet-400" />
+              <span aria-hidden="true" className="inline-block h-0.5 w-2.5 border-b border-dashed border-violet-600" />
               VWAP
             </span>
           </div>
           {inspectedCandle && (
-            <div className="truncate text-slate-300">
+            <div className="truncate text-slate-700">
               O {formatPrice(inspectedCandle.open)} · H {formatPrice(inspectedCandle.high)} · L{' '}
               {formatPrice(inspectedCandle.low)} · C {formatPrice(inspectedCandle.close)}
             </div>
@@ -335,11 +337,11 @@ export const AgentInspectorPanel: React.FC<AgentInspectorPanelProps> = ({
 
         {/* SVG Candlestick & Indicator Overlay */}
         <div
-          className="mt-2 rounded-lg bg-[#0B0F17] p-2"
+          className="mt-2 rounded-lg border border-slate-200 bg-slate-50 p-2"
           onMouseLeave={() => setHoveredIdx(null)}
         >
           {!chartGeometry ? (
-            <div className="flex h-[176px] items-center justify-center text-xs text-slate-400">
+            <div className="flex h-[176px] items-center justify-center text-xs text-slate-500">
               {isLoadingChart
                 ? `Syncing ${activeSymbol} (${timeframe}) from Binance Spot...`
                 : 'Awaiting live candlestick feed...'}
@@ -362,7 +364,7 @@ export const AgentInspectorPanel: React.FC<AgentInspectorPanelProps> = ({
                       y1={y}
                       x2={chartGeometry.width - chartGeometry.padX}
                       y2={y}
-                      stroke="#1E293B"
+                      stroke="#E2E8F0"
                       strokeDasharray="2 4"
                       strokeWidth={0.9}
                     />
@@ -384,7 +386,7 @@ export const AgentInspectorPanel: React.FC<AgentInspectorPanelProps> = ({
               <polyline
                 points={chartGeometry.vwapPoints}
                 fill="none"
-                stroke="#A78BFA"
+                stroke="#7C3AED"
                 strokeWidth={1.1}
                 strokeDasharray="4 3"
                 opacity={0.85}
@@ -394,14 +396,14 @@ export const AgentInspectorPanel: React.FC<AgentInspectorPanelProps> = ({
               <polyline
                 points={chartGeometry.ema21Points}
                 fill="none"
-                stroke="#F59E0B"
+                stroke="#D97706"
                 strokeWidth={1.25}
                 opacity={0.9}
               />
               <polyline
                 points={chartGeometry.ema9Points}
                 fill="none"
-                stroke="#38BDF8"
+                stroke="#0284C7"
                 strokeWidth={1.35}
                 opacity={0.95}
               />
@@ -414,7 +416,7 @@ export const AgentInspectorPanel: React.FC<AgentInspectorPanelProps> = ({
                 const yOpen = chartGeometry.yFor(k.open);
                 const yClose = chartGeometry.yFor(k.close);
                 const isUp = k.close >= k.open;
-                const color = isUp ? '#10B981' : '#EF4444';
+                const color = isUp ? '#059669' : '#DC2626';
                 const bodyTop = Math.min(yOpen, yClose);
                 const bodyHeight = Math.max(1.8, Math.abs(yClose - yOpen));
                 const bodyWidth = Math.max(3, Math.min(8, chartGeometry.stepX * 0.56));
@@ -432,7 +434,7 @@ export const AgentInspectorPanel: React.FC<AgentInspectorPanelProps> = ({
                         y1={chartGeometry.padY}
                         x2={cx}
                         y2={chartGeometry.height - chartGeometry.padY}
-                        stroke="#475569"
+                        stroke="#94A3B8"
                         strokeDasharray="2 2"
                         strokeWidth={1}
                       />
@@ -463,28 +465,28 @@ export const AgentInspectorPanel: React.FC<AgentInspectorPanelProps> = ({
         </div>
 
         {/* Technical Indicators Strip */}
-        <div className="mt-2.5 grid grid-cols-4 gap-px overflow-hidden rounded-lg border border-slate-800 bg-slate-800">
-          <div className="bg-[#0B0F17] px-2.5 py-2">
-            <div className="text-[10px] text-slate-400">RSI-14</div>
+        <div className="mt-2.5 grid grid-cols-4 gap-px overflow-hidden rounded-lg border border-slate-200 bg-slate-200">
+          <div className="bg-slate-50 px-2.5 py-2">
+            <div className="text-[10px] text-slate-500">RSI-14</div>
             <div className={`mt-0.5 font-mono text-xs font-semibold tabular-nums ${rsiClass}`}>
               {technicals ? technicals.rsi14.toFixed(1) : '—'}
             </div>
           </div>
-          <div className="bg-[#0B0F17] px-2.5 py-2">
-            <div className="text-[10px] text-slate-400">EMA 9</div>
-            <div className="mt-0.5 font-mono text-xs font-semibold text-sky-300 tabular-nums truncate">
+          <div className="bg-slate-50 px-2.5 py-2">
+            <div className="text-[10px] text-slate-500">EMA 9</div>
+            <div className="mt-0.5 font-mono text-xs font-semibold text-sky-700 tabular-nums truncate">
               {technicals ? formatPrice(technicals.ema9) : '—'}
             </div>
           </div>
-          <div className="bg-[#0B0F17] px-2.5 py-2">
-            <div className="text-[10px] text-slate-400">EMA 21</div>
-            <div className="mt-0.5 font-mono text-xs font-semibold text-amber-300 tabular-nums truncate">
+          <div className="bg-slate-50 px-2.5 py-2">
+            <div className="text-[10px] text-slate-500">EMA 21</div>
+            <div className="mt-0.5 font-mono text-xs font-semibold text-amber-700 tabular-nums truncate">
               {technicals ? formatPrice(technicals.ema21) : '—'}
             </div>
           </div>
-          <div className="bg-[#0B0F17] px-2.5 py-2">
-            <div className="text-[10px] text-slate-400">VWAP</div>
-            <div className="mt-0.5 font-mono text-xs font-semibold text-violet-300 tabular-nums truncate">
+          <div className="bg-slate-50 px-2.5 py-2">
+            <div className="text-[10px] text-slate-500">VWAP</div>
+            <div className="mt-0.5 font-mono text-xs font-semibold text-violet-700 tabular-nums truncate">
               {technicals ? formatPrice(technicals.vwap) : '—'}
             </div>
           </div>

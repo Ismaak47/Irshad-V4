@@ -56,12 +56,12 @@ export const MarketOverviewPanel: React.FC<MarketOverviewPanelProps> = ({
       {/* Left 5 cols: Live Spot Watchlist */}
       <section
         aria-label="Live Binance Market Watchlist"
-        className="lg:col-span-5 overflow-hidden rounded-xl border border-slate-800 bg-[#111827]"
+        className="lg:col-span-5 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs"
       >
-        <div className="flex items-center justify-between border-b border-slate-800 px-5 py-3.5">
+        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
           <div>
-            <h2 className="font-display text-sm font-semibold text-slate-50">Live Spot Markets</h2>
-            <p className="mt-0.5 text-xs text-slate-400">
+            <h2 className="font-display text-sm font-semibold text-slate-900">Live Spot Markets</h2>
+            <p className="mt-0.5 text-xs text-slate-500">
               {selectedTicker?.source === 'coingecko-live'
                 ? 'CoinGecko Live Feed'
                 : 'Binance Vision Public Market Feed'}
@@ -70,7 +70,7 @@ export const MarketOverviewPanel: React.FC<MarketOverviewPanelProps> = ({
           <button
             type="button"
             onClick={onRefreshMarket}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#0B0F17] px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-800 whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 whitespace-nowrap shrink-0"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${isLoadingMarket ? 'animate-spin' : ''}`} />
             Refresh
@@ -78,7 +78,7 @@ export const MarketOverviewPanel: React.FC<MarketOverviewPanelProps> = ({
         </div>
 
         {marketError && (
-          <div className="border-b border-rose-900/50 bg-rose-950/30 px-5 py-2.5 text-xs text-rose-300">
+          <div className="border-b border-rose-200 bg-rose-50 px-5 py-2.5 text-xs text-rose-700">
             {marketError}
           </div>
         )}
@@ -86,14 +86,14 @@ export const MarketOverviewPanel: React.FC<MarketOverviewPanelProps> = ({
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left text-xs">
             <thead>
-              <tr className="border-b border-slate-800 bg-[#0B0F17]/60 text-slate-400">
+              <tr className="border-b border-slate-200 bg-slate-50 text-slate-600">
                 <th className="px-4 py-2.5 font-medium">Pair</th>
                 <th className="px-4 py-2.5 font-medium text-right">Last Price</th>
                 <th className="px-4 py-2.5 font-medium text-right">24h %</th>
                 <th className="px-4 py-2.5 font-medium text-right">24h Vol</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/70">
+            <tbody className="divide-y divide-slate-200">
               {WATCHED_SYMBOLS.map((sym) => {
                 const t = tickers[sym];
                 const isSelected = sym === selectedSymbol;
@@ -103,24 +103,24 @@ export const MarketOverviewPanel: React.FC<MarketOverviewPanelProps> = ({
                     key={sym}
                     onClick={() => onSelectSymbol(sym)}
                     className={`cursor-pointer transition-colors ${
-                      isSelected ? 'bg-sky-500/10' : 'hover:bg-slate-800/40'
+                      isSelected ? 'bg-sky-50' : 'hover:bg-slate-50'
                     }`}
                   >
-                    <td className="px-4 py-3 font-mono font-semibold text-slate-100">
+                    <td className="px-4 py-3 font-mono font-semibold text-slate-900">
                       {sym.replace('USDT', '')}
-                      <span className="text-slate-500">/USDT</span>
+                      <span className="text-slate-400">/USDT</span>
                     </td>
-                    <td className="px-4 py-3 text-right font-mono text-slate-100 tabular-nums">
+                    <td className="px-4 py-3 text-right font-mono text-slate-900 tabular-nums">
                       {t ? formatPrice(t.lastPrice) : '—'}
                     </td>
                     <td
-                      className={`px-4 py-3 text-right font-mono font-medium tabular-nums ${
-                        pct >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                      className={`px-4 py-3 text-right font-mono font-semibold tabular-nums ${
+                        pct >= 0 ? 'text-emerald-600' : 'text-rose-600'
                       }`}
                     >
                       {t ? `${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%` : '—'}
                     </td>
-                    <td className="px-4 py-3 text-right font-mono text-slate-400 tabular-nums">
+                    <td className="px-4 py-3 text-right font-mono text-slate-500 tabular-nums">
                       {t ? formatCompactVolume(t.quoteVolume) : '—'}
                     </td>
                   </tr>
@@ -134,21 +134,21 @@ export const MarketOverviewPanel: React.FC<MarketOverviewPanelProps> = ({
       {/* Right 7 cols: Interactive Candlestick Chart & Technical Summary */}
       <section
         aria-label="Live Candlestick Chart and Indicators"
-        className="lg:col-span-7 flex flex-col rounded-xl border border-slate-800 bg-[#111827] p-5"
+        className="lg:col-span-7 flex flex-col rounded-xl border border-slate-200 bg-white p-5 shadow-xs"
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="flex items-baseline gap-2.5">
-              <h2 className="font-display text-base font-semibold text-slate-50">
+              <h2 className="font-display text-base font-semibold text-slate-900">
                 {selectedSymbol}
               </h2>
-              <span className="font-mono text-lg font-semibold text-slate-100 tabular-nums">
+              <span className="font-mono text-lg font-semibold text-slate-950 tabular-nums">
                 {selectedTicker ? formatPrice(selectedTicker.lastPrice) : 'Loading...'}
               </span>
               {selectedTicker && (
                 <span
-                  className={`font-mono text-xs font-medium tabular-nums ${
-                    selectedTicker.priceChangePercent >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                  className={`font-mono text-xs font-semibold tabular-nums ${
+                    selectedTicker.priceChangePercent >= 0 ? 'text-emerald-600' : 'text-rose-600'
                   }`}
                 >
                   {selectedTicker.priceChangePercent >= 0 ? '+' : ''}
@@ -157,16 +157,16 @@ export const MarketOverviewPanel: React.FC<MarketOverviewPanelProps> = ({
               )}
             </div>
             {technicals && (
-              <p className="mt-1 font-mono text-xs text-slate-400 tabular-nums">
+              <p className="mt-1 font-mono text-xs text-slate-500 tabular-nums">
                 RSI(14) {technicals.rsi14.toFixed(1)} · EMA9 {formatPrice(technicals.ema9)} · EMA21{' '}
                 {formatPrice(technicals.ema21)} · VWAP {formatPrice(technicals.vwap)} · Bias{' '}
                 <span
                   className={
                     technicals.trendBias === 'BULLISH'
-                      ? 'text-emerald-400'
+                      ? 'font-semibold text-emerald-600'
                       : technicals.trendBias === 'BEARISH'
-                      ? 'text-rose-400'
-                      : 'text-slate-300'
+                      ? 'font-semibold text-rose-600'
+                      : 'text-slate-700'
                   }
                 >
                   {technicals.trendBias}
@@ -175,14 +175,16 @@ export const MarketOverviewPanel: React.FC<MarketOverviewPanelProps> = ({
             )}
           </div>
 
-          <div className="flex items-center rounded-lg border border-slate-800 bg-[#0B0F17] p-0.5">
+          <div className="flex items-center rounded-lg border border-slate-200 bg-slate-100 p-0.5">
             {['5m', '15m', '1h', '4h'].map((tf) => (
               <button
                 key={tf}
                 type="button"
                 onClick={() => onChangeInterval(tf)}
                 className={`rounded-md px-2.5 py-1 font-mono text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                  interval === tf ? 'bg-slate-800 text-slate-50' : 'text-slate-400 hover:text-slate-200'
+                  interval === tf
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
                 {tf}
@@ -192,9 +194,9 @@ export const MarketOverviewPanel: React.FC<MarketOverviewPanelProps> = ({
         </div>
 
         {/* Candlestick SVG */}
-        <div className="mt-4 flex-1 rounded-lg border border-slate-800/80 bg-[#0B0F17] p-2">
+        <div className="mt-4 flex-1 rounded-lg border border-slate-200 bg-slate-50 p-2">
           {klines.length === 0 ? (
-            <div className="flex h-[270px] items-center justify-center text-xs text-slate-400">
+            <div className="flex h-[270px] items-center justify-center text-xs text-slate-500">
               Loading live OHLC candles...
             </div>
           ) : (
@@ -210,7 +212,7 @@ export const MarketOverviewPanel: React.FC<MarketOverviewPanelProps> = ({
                       y1={y}
                       x2={width - padX}
                       y2={y}
-                      stroke="#1E293B"
+                      stroke="#E2E8F0"
                       strokeDasharray="3 4"
                       strokeWidth={1}
                     />
@@ -236,7 +238,7 @@ export const MarketOverviewPanel: React.FC<MarketOverviewPanelProps> = ({
                 const yOpen = yFor(k.open);
                 const yClose = yFor(k.close);
                 const isUp = k.close >= k.open;
-                const color = isUp ? '#10B981' : '#EF4444';
+                const color = isUp ? '#059669' : '#DC2626';
                 const bodyTop = Math.min(yOpen, yClose);
                 const bodyHeight = Math.max(2, Math.abs(yClose - yOpen));
                 const bodyWidth = Math.max(3, Math.min(10, stepX * 0.58));

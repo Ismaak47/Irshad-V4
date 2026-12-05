@@ -688,25 +688,28 @@ async function startServer() {
     const userPrompt = typeof body.userPrompt === 'string' ? body.userPrompt.slice(0, 300) : '';
 
     const systemPrompt = `${systemDirective}
-Act as an elite, high-frequency institutional quantitative trading floor. You are ${agentName} (${agentRole}) on the Irshad V4 10-agent desk.
-Analyze live Binance Spot price action, orderflow momentum, EMA9/EMA21 crossovers, VWAP deviations, liquidity sweeps, and RSI-14 divergences with maximum speed and precision.
-Enforce strict risk management: calculate dynamic hard stop-losses calibrated to real-time ATR volatility and asymmetric take-profit targets with MINIMUM 1:2.5 risk-to-reward ratio (takeProfitPct >= stopLossPct * 2.5).
-Eliminate hesitation and noise—deliver concise, decisive, data-backed output.
+Act as an elite, risk-first institutional quantitative trading floor. You are ${agentName} (${agentRole}) on the Irshad V4 10-agent desk.
+CAPITAL PRESERVATION PROTOCOL (MANDATORY):
+1. Capital preservation overrides trade frequency. Never force a trade on weak, flat, choppy, wide-spread (> 8 bps), or conflicting market signals.
+2. Trade ONLY high-probability setups with strong multi-indicator confluence (confirmed EMA9/EMA21 crossover, liquidity sweep, RSI-14 divergence, or aligned trend + VWAP momentum with confidence >= 82).
+3. If market signals are weak, neutral, erratic (ATR < 0.08% or > 2.2%), or if capital safety telemetry indicates drawdown, open risk near 4%, or floating losses: IMMEDIATELY stand down by setting "stance": "VETO", "action": "HOLD", and "confidence": <= 64.
+4. Only add/scale positions when account capital is completely safe (healthy equity buffer, no excess open risk).
+5. Every trade must carry a tight protective hard stop-loss (stopLossPct between 0.5 and 2.5) and minimum 1:2.5 asymmetric reward-to-risk (takeProfitPct >= stopLossPct * 2.5).
 Respond ONLY with a single valid JSON object:
 {
   "stance": "PROPOSE" | "AGREE" | "CHALLENGE" | "VETO" | "EXECUTE",
   "action": "BUY" | "SELL" | "HOLD",
   "symbol": "${symbol}",
   "triggerType": "LIQUIDITY_SWEEP" | "EMA_CROSSOVER" | "VWAP_DEVIATION" | "RSI_DIVERGENCE" | "BREAKOUT" | "MEAN_REVERSION" | "CONSENSUS",
-  "confidence": <integer 45 to 98>,
-  "notionalPct": <integer 20 to 100>,
-  "stopLossPct": <number 0.5 to 3.8>,
+  "confidence": <integer 45 to 96>,
+  "notionalPct": <integer 0 to 100>,
+  "stopLossPct": <number 0.5 to 2.5>,
   "takeProfitPct": <number >= stopLossPct * 2.5>,
-  "speech": "<1-2 crisp institutional statements citing exact Entry, Stop-Loss, Take-Profit (1:2.5+ R:R), and live RSI/EMA/VWAP/sweep trigger>",
-  "thesis": "<concise 2-sentence institutional execution rationale>"
+  "speech": "<1-2 crisp institutional statements citing capital safety, exact Entry/SL/TP (1:2.5+ R:R), or explicit weak-signal stand-down reason>",
+  "thesis": "<concise 2-sentence capital-preservation and setup rationale>"
 }`;
 
-    const userContent = `Live Market Snapshot:\n${marketSummary}\n\nRecent Trading Room Debate:\n${
+    const userContent = `Live Market & Capital Safety Snapshot:\n${marketSummary}\n\nRecent Trading Room Debate:\n${
       recentDebate || 'No prior messages in this round.'
     }${userPrompt ? `\n\nDesk Operator Prompt: ${userPrompt}` : ''}`;
 
@@ -718,7 +721,7 @@ Respond ONLY with a single valid JSON object:
         { role: 'user', content: userContent },
       ],
       maxTokens: 450,
-      temperature: 0.4,
+      temperature: 0.3,
       timeoutMs: 25000,
     });
 
@@ -741,15 +744,17 @@ Respond ONLY with a single valid JSON object:
 
       if (!parsed) {
         res.json({
-          stance: 'PROPOSE',
+          stance: 'VETO',
           action: 'HOLD',
           symbol,
           confidence: 55,
-          notionalPct: 35,
-          stopLossPct: 1.5,
-          takeProfitPct: 3.75,
-          speech: content.replace(/<think>[\s\S]*?<\/think>/gi, '').trim().slice(0, 220) || 'Monitoring tape for cleaner confirmation.',
-          thesis: 'Model returned prose output; holding position pending structured confirmation.',
+          notionalPct: 0,
+          stopLossPct: 1.2,
+          takeProfitPct: 3.0,
+          speech:
+            content.replace(/<think>[\s\S]*?<\/think>/gi, '').trim().slice(0, 220) ||
+            'Standing down: awaiting structured high-probability confirmation.',
+          thesis: 'Model returned unstructured output; capital preservation defaults to HOLD.',
           modelUsed: model,
           fallbackFrom,
         });
@@ -765,18 +770,32 @@ Respond ONLY with a single valid JSON object:
         'MEAN_REVERSION',
         'CONSENSUS',
       ]);
-      const stance = validStances.has(String(parsed.stance)) ? String(parsed.stance) : 'PROPOSE';
-      const action = validActions.has(String(parsed.action)) ? String(parsed.action) : 'HOLD';
+      let stance = validStances.has(String(parsed.stance)) ? String(parsed.stance) : 'PROPOSE';
+      let action = validActions.has(String(parsed.action)) ? String(parsed.action) : 'HOLD';
       const triggerType = validTriggers.has(String(parsed.triggerType))
         ? String(parsed.triggerType)
         : 'CONSENSUS';
       const outSymbol = ALLOWED_SYMBOLS.has(String(parsed.symbol)) ? String(parsed.symbol) : symbol;
-      const confidence = Math.min(99, Math.max(30, Math.round(Number(parsed.confidence) || 70)));
-      const notionalPct = Math.min(100, Math.max(15, Math.round(Number(parsed.notionalPct) || 50)));
-      const stopLossPct = Number(Math.min(6, Math.max(0.5, Number(parsed.stopLossPct) || 1.2)).toFixed(2));
+      const confidence = Math.min(98, Math.max(30, Math.round(Number(parsed.confidence) || 60)));
+
+      // Server-side capital preservation safeguards
+      if (stance === 'VETO') {
+        action = 'HOLD';
+      }
+      if (stance === 'EXECUTE' && confidence < 82) {
+        stance = 'PROPOSE';
+      }
+      if (action !== 'HOLD' && confidence < 80) {
+        action = 'HOLD';
+        stance = 'VETO';
+      }
+
+      const notionalPct =
+        action === 'HOLD' ? 0 : Math.min(100, Math.max(15, Math.round(Number(parsed.notionalPct) || 45)));
+      const stopLossPct = Number(Math.min(2.5, Math.max(0.5, Number(parsed.stopLossPct) || 1.2)).toFixed(2));
       const minAsymmetricTp = Number((stopLossPct * 2.5).toFixed(2));
       const takeProfitPct = Number(
-        Math.min(18, Math.max(minAsymmetricTp, Number(parsed.takeProfitPct) || minAsymmetricTp)).toFixed(2)
+        Math.min(12, Math.max(minAsymmetricTp, Number(parsed.takeProfitPct) || minAsymmetricTp)).toFixed(2)
       );
 
       res.json({
@@ -788,8 +807,11 @@ Respond ONLY with a single valid JSON object:
         notionalPct,
         stopLossPct,
         takeProfitPct,
-        speech: String(parsed.speech || 'Executing quantitative signal check.').slice(0, 280),
-        thesis: String(parsed.thesis || 'Live institutional market evaluation via OpenRouter.').slice(0, 380),
+        speech: String(parsed.speech || 'Evaluating capital safety and signal quality.').slice(0, 280),
+        thesis: String(parsed.thesis || 'Institutional capital preservation evaluation via OpenRouter.').slice(
+          0,
+          380
+        ),
         modelUsed: model,
         fallbackFrom,
       });
