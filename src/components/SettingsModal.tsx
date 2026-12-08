@@ -34,6 +34,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   if (!isOpen) return null;
 
+  const parseJsonSafe = async <T extends Record<string, unknown>>(
+    res: Response
+  ): Promise<{ json: T | null; isHtml: boolean }> => {
+    const rawText = await res.text();
+    const trimmed = rawText.trim();
+    if (!trimmed) return { json: null, isHtml: false };
+    try {
+      return { json: JSON.parse(trimmed) as T, isHtml: false };
+    } catch {
+      return {
+        json: null,
+        isHtml: trimmed.startsWith('<!doctype') || trimmed.startsWith('<html') || trimmed.startsWith('<'),
+      };
+    }
+  };
+
   const handleTestOpenRouter = async () => {
     setOrTestStatus({ state: 'testing', message: 'Verifying OpenRouter key...' });
     try {
@@ -47,13 +63,20 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         },
         body: JSON.stringify({ model: 'google/gemma-4-31b-it:free' }),
       });
-      const data = (await res.json()) as {
+      const { json: data, isHtml } = await parseJsonSafe<{
         ok?: boolean;
         model?: string;
         fallbackFrom?: string;
         latencyMs?: number;
         error?: string;
-      };
+      }>(res);
+      if (isHtml || !data) {
+        setOrTestStatus({
+          state: 'error',
+          message: `Backend proxy unavailable (HTTP ${res.status}). Deploy with netlify.toml + netlify/functions/api.mts or run the Node server.`,
+        });
+        return;
+      }
       if (!res.ok || !data.ok) {
         setOrTestStatus({
           state: 'error',
@@ -91,12 +114,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         },
         body: JSON.stringify({ venue: venueToTest }),
       });
-      const data = (await res.json()) as {
+      const { json: data, isHtml } = await parseJsonSafe<{
         ok?: boolean;
         canTrade?: boolean;
         balances?: Array<{ asset: string; free: string }>;
         error?: string;
-      };
+      }>(res);
+      if (isHtml || !data) {
+        setBnTestStatus({
+          state: 'error',
+          message: `Backend proxy unavailable (HTTP ${res.status}). Deploy with netlify.toml + netlify/functions/api.mts or run the Node server.`,
+        });
+        return;
+      }
       if (!res.ok || !data.ok) {
         setBnTestStatus({
           state: 'error',
