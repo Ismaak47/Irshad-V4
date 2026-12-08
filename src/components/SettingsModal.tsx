@@ -61,12 +61,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             ? { 'x-openrouter-key': draft.openRouterKey.trim() }
             : {}),
         },
-        body: JSON.stringify({ model: 'google/gemma-4-31b-it:free' }),
+        body: JSON.stringify({ model: 'openrouter/free' }),
       });
       const { json: data, isHtml } = await parseJsonSafe<{
         ok?: boolean;
+        keyVerifiedOnly?: boolean;
         model?: string;
         fallbackFrom?: string;
+        warning?: string;
         latencyMs?: number;
         error?: string;
       }>(res);
@@ -81,6 +83,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         setOrTestStatus({
           state: 'error',
           message: data.error || 'Could not authenticate with OpenRouter.',
+        });
+      } else if (data.keyVerifiedOnly && data.warning) {
+        setOrTestStatus({
+          state: 'ok',
+          message: data.warning,
         });
       } else {
         setOrTestStatus({
@@ -232,7 +239,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <code className="font-mono text-slate-800">sk-or-v1-...</code>).
                 </li>
                 <li>
-                  All 10 agents default to active free-tier models such as Gemma 4 31B Free, Nemotron 3 Ultra Free, ERNIE 5.5 Flash Free, and OpenRouter Free Router—with automatic failover if a model hits rate limits.
+                  All 10 agents use active free-tier models (OpenRouter Free Router, Nemotron 3.5 Lightning Free, Gemma 4 31B Free, Meta Muse Ember Free, and Recursive Flint v1.1 Free) with automatic multi-provider failover. If free endpoints show a privacy policy error, enable free model endpoints at{' '}
+                  <a
+                    href="https://openrouter.ai/settings/privacy"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-medium text-sky-600 hover:underline"
+                  >
+                    openrouter.ai/settings/privacy
+                  </a>
+                  .
                 </li>
               </ol>
             </div>

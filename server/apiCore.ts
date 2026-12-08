@@ -47,17 +47,18 @@ let tickerCache: CachedTickers | null = null;
 const klineCache = new Map<string, { data: Record<string, unknown>; expiresAt: number }>();
 
 export const VERIFIED_FREE_OPENROUTER_MODELS = [
+  { id: 'openrouter/free', label: 'OpenRouter Free Router (Auto)', provider: 'OpenRouter', isFree: true },
+  { id: 'nvidia/nemotron-3.5-lightning:free', label: 'Nemotron 3.5 Lightning (Free)', provider: 'NVIDIA', isFree: true },
   { id: 'google/gemma-4-31b-it:free', label: 'Gemma 4 31B (Free)', provider: 'Google', isFree: true },
-  { id: 'google/gemma-4-26b-a4b-it:free', label: 'Gemma 4 26B A4B (Free)', provider: 'Google', isFree: true },
+  { id: 'meta/muse-ember-1.1:free', label: 'Meta Muse Ember 1.1 (Free)', provider: 'Meta', isFree: true },
+  { id: 'recursive/flint-v1.1:free', label: 'Recursive Flint v1.1 (Free)', provider: 'Recursive', isFree: true },
+  { id: 'liquid/lfm-3-1.7b:free', label: 'LiquidAI LFM3 1.7B (Free)', provider: 'LiquidAI', isFree: true },
+  { id: 'particle-ai/particle-1:free', label: 'Particle-1 (Free)', provider: 'Particle-AI', isFree: true },
   { id: 'nvidia/nemotron-3-ultra-550b-a55b:free', label: 'Nemotron 3 Ultra 550B (Free)', provider: 'NVIDIA', isFree: true },
   { id: 'nvidia/nemotron-3.5-super-vl:free', label: 'Nemotron 3.5 Super VL (Free)', provider: 'NVIDIA', isFree: true },
-  { id: 'nvidia/nemotron-3.5-lightning:free', label: 'Nemotron 3.5 Lightning (Free)', provider: 'NVIDIA', isFree: true },
   { id: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free', label: 'Nemotron 3 Nano Omni 30B (Free)', provider: 'NVIDIA', isFree: true },
-  { id: 'baidu/ernie-5.5-flash-preview:free', label: 'ERNIE 5.5 Flash Preview (Free)', provider: 'Baidu', isFree: true },
-  { id: 'recursive/flint-v1.0:free', label: 'Recursive Flint v1.0 (Free)', provider: 'Recursive', isFree: true },
-  { id: 'liquid/lfm-3-1.7b:free', label: 'LiquidAI LFM3 1.7B (Free)', provider: 'LiquidAI', isFree: true },
+  { id: 'google/gemma-4-26b-a4b-it:free', label: 'Gemma 4 26B A4B (Free)', provider: 'Google', isFree: true },
   { id: 'scaledown/toolcall:free', label: 'ScaleDown Toolcall (Free)', provider: 'ScaleDown', isFree: true },
-  { id: 'openrouter/free', label: 'OpenRouter Free Router (Auto)', provider: 'OpenRouter', isFree: true },
 ];
 
 let freeModelsCache: {
@@ -107,17 +108,18 @@ export async function fetchActiveFreeOpenRouterModels() {
         });
       if (liveList.length > 0) {
         const preferredOrder = [
-          'google/gemma-4-31b-it:free',
-          'google/gemma-4-26b-a4b-it:free',
-          'nvidia/nemotron-3-ultra-550b-a55b:free',
+          'openrouter/free',
           'nvidia/nemotron-3.5-lightning:free',
+          'google/gemma-4-31b-it:free',
+          'meta/muse-ember-1.1:free',
+          'recursive/flint-v1.1:free',
+          'liquid/lfm-3-1.7b:free',
+          'particle-ai/particle-1:free',
+          'nvidia/nemotron-3-ultra-550b-a55b:free',
           'nvidia/nemotron-3.5-super-vl:free',
           'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free',
-          'baidu/ernie-5.5-flash-preview:free',
-          'recursive/flint-v1.0:free',
-          'liquid/lfm-3-1.7b:free',
+          'google/gemma-4-26b-a4b-it:free',
           'scaledown/toolcall:free',
-          'openrouter/free',
         ];
         liveList.sort((a, b) => {
           const ia = preferredOrder.indexOf(a.id);
@@ -137,6 +139,133 @@ export async function fetchActiveFreeOpenRouterModels() {
   return VERIFIED_FREE_OPENROUTER_MODELS;
 }
 
+function buildDiversifiedCandidates(requestedModel: string, activeIds: string[]): string[] {
+  const pool: string[] = [];
+  for (const id of [requestedModel, 'openrouter/free', ...activeIds]) {
+    if (id && !pool.includes(id)) pool.push(id);
+  }
+
+  // Always start with requestedModel, then openrouter/free, then one model per distinct provider
+  const ordered: string[] = [requestedModel];
+  if (requestedModel !== 'openrouter/free') {
+    ordered.push('openrouter/free');
+  }
+
+  const seenProviders = new Set<string>([requestedModel.split('/')[0] || '']);
+  for (const id of pool) {
+    if (ordered.includes(id)) continue;
+    const provider = id.split('/')[0] || '';
+    if (!seenProviders.has(provider)) {
+      seenProviders.add(provider);
+      ordered.push(id);
+    }
+  }
+  for (const id of pool) {
+    if (!ordered.includes(id)) ordered.push(id);
+  }
+  return ordered;
+}
+
+function extractOpenRouterErrorDetail(data: Record<string, unknown>, httpStatus: number): {
+  message: string;
+  isDataPolicy: boolean;
+  isSystemRoleUnsupported: boolean;
+} {
+  const errObj = (data.error as Record<string, unknown> | undefined) || {};
+  const baseMsg = typeof errObj.message === 'string' ? errObj.message : `OpenRouter HTTP ${httpStatus}`;
+  const meta = (errObj.metadata as Record<string, unknown> | undefined) || {};
+  const providerName = typeof meta.provider_name === 'string' ? meta.provider_name : '';
+  let rawDetail = '';
+
+  if (typeof meta.raw === 'string' && meta.raw.trim()) {
+    try {
+      const parsedRaw = JSON.parse(meta.raw) as Record<string, unknown>;
+      const nestedErr = (parsedRaw.error as Record<string, unknown> | undefined) || parsedRaw;
+      if (typeof nestedErr.message === 'string') {
+        rawDetail = nestedErr.message;
+      } else {
+        rawDetail = meta.raw.slice(0, 140);
+      }
+    } catch {
+      rawDetail = meta.raw.slice(0, 140);
+    }
+  }
+
+  const combined = `${baseMsg} ${rawDetail}`.toLowerCase();
+  const isDataPolicy =
+    combined.includes('data policy') || combined.includes('free model publication') || combined.includes('privacy');
+  const isSystemRoleUnsupported =
+    combined.includes('developer instruction') ||
+    (combined.includes('system') && (combined.includes('role') || combined.includes('instruction')));
+
+  if (isDataPolicy) {
+    return {
+      message:
+        'OpenRouter Privacy Policy blocked free models. Open openrouter.ai/settings/privacy and allow free endpoints.',
+      isDataPolicy: true,
+      isSystemRoleUnsupported: false,
+    };
+  }
+
+  const prefix = providerName ? `${providerName}: ` : '';
+  const message = rawDetail && rawDetail !== baseMsg ? `${prefix}${rawDetail}` : `${prefix}${baseMsg}`;
+  return {
+    message: message.slice(0, 220),
+    isDataPolicy: false,
+    isSystemRoleUnsupported,
+  };
+}
+
+function mergeSystemIntoUserMessages(messages: Array<{ role: string; content: string }>) {
+  const systemParts = messages.filter((m) => m.role === 'system').map((m) => m.content);
+  const nonSystem = messages.filter((m) => m.role !== 'system');
+  if (systemParts.length === 0 || nonSystem.length === 0) return messages;
+  const merged = [...nonSystem];
+  merged[0] = {
+    role: 'user',
+    content: `${systemParts.join('\n')}\n\n${merged[0].content}`,
+  };
+  return merged;
+}
+
+async function verifyOpenRouterKey(apiKey: string): Promise<{
+  checked: boolean;
+  valid: boolean;
+  status: number;
+  isFreeTier?: boolean;
+  error?: string;
+}> {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 2500);
+    const res = await fetch('https://openrouter.ai/api/v1/key', {
+      headers: { Authorization: `Bearer ${apiKey}` },
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+    if (res.status === 401 || res.status === 403) {
+      return {
+        checked: true,
+        valid: false,
+        status: res.status,
+        error: 'Invalid or unauthorized OpenRouter API key.',
+      };
+    }
+    if (res.ok) {
+      const payload = (await res.json()) as { data?: { is_free_tier?: boolean } };
+      return {
+        checked: true,
+        valid: true,
+        status: 200,
+        isFreeTier: Boolean(payload.data?.is_free_tier),
+      };
+    }
+    return { checked: true, valid: false, status: res.status };
+  } catch {
+    return { checked: false, valid: false, status: 502 };
+  }
+}
+
 async function callOpenRouterWithFallback(args: {
   apiKey: string;
   requestedModel: string;
@@ -153,54 +282,82 @@ async function callOpenRouterWithFallback(args: {
   modelUsed: string;
   fallbackFrom?: string;
   error?: string;
+  isDataPolicy?: boolean;
 }> {
   const startedAt = Date.now();
   const totalBudgetMs = args.maxBudgetMs ?? 25000;
-  const activeModels = await fetchActiveFreeOpenRouterModels();
-  const activeIds = activeModels.map((m) => m.id);
-  const candidates: string[] = [args.requestedModel];
-  for (const id of activeIds) {
-    if (!candidates.includes(id)) candidates.push(id);
-  }
-  if (!candidates.includes('openrouter/free')) {
-    candidates.push('openrouter/free');
-  }
+  // Use warm cache immediately so cold serverless calls don't stall on model list fetch
+  const activeModels =
+    freeModelsCache && freeModelsCache.expiresAt > Date.now()
+      ? freeModelsCache.models
+      : VERIFIED_FREE_OPENROUTER_MODELS;
+  const candidates = buildDiversifiedCandidates(
+    args.requestedModel,
+    activeModels.map((m) => m.id)
+  );
 
-  const maxAttempts = Math.min(totalBudgetMs <= 10000 ? 2 : 4, candidates.length);
+  const maxAttempts = Math.min(totalBudgetMs <= 10000 ? 4 : 6, candidates.length);
   let lastStatus = 502;
   let lastError = 'OpenRouter request failed';
   let lastData: Record<string, unknown> = {};
+  let lastIsDataPolicy = false;
+
+  const invokeOnce = async (
+    modelId: string,
+    messagesToSend: Array<{ role: string; content: string }>,
+    timeoutMs: number
+  ) => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${args.apiKey}`,
+        'Content-Type': 'application/json',
+        'HTTP-Referer': getSafeReferer(args.refererUrl),
+        'X-Title': 'Irshad V4',
+      },
+      body: JSON.stringify({
+        model: modelId,
+        messages: messagesToSend,
+        max_tokens: args.maxTokens,
+        temperature: args.temperature,
+      }),
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+    const data = (await response.json()) as Record<string, unknown>;
+    return { response, data };
+  };
 
   for (let i = 0; i < maxAttempts; i++) {
     const elapsed = Date.now() - startedAt;
     const remaining = totalBudgetMs - elapsed;
-    if (remaining < 1200) break;
+    if (remaining < 1100) break;
 
     const candidateModel = candidates[i];
-    const perAttemptTimeout = Math.min(args.timeoutMs, remaining);
+    const perAttemptTimeout = Math.min(args.timeoutMs, Math.max(1100, remaining - 200));
     try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), perAttemptTimeout);
-      const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${args.apiKey}`,
-          'Content-Type': 'application/json',
-          'HTTP-Referer': getSafeReferer(args.refererUrl),
-          'X-Title': 'Irshad V4',
-        },
-        body: JSON.stringify({
-          model: candidateModel,
-          messages: args.messages,
-          max_tokens: args.maxTokens,
-          temperature: args.temperature,
-        }),
-        signal: controller.signal,
-      });
-      clearTimeout(timer);
+      let { response, data } = await invokeOnce(candidateModel, args.messages, perAttemptTimeout);
 
-      const data = (await response.json()) as Record<string, unknown>;
-      if (response.ok) {
+      // Some free models reject `role: "system"` with 400; retry immediately with merged user prompt
+      if (!response.ok && response.status === 400 && args.messages.some((m) => m.role === 'system')) {
+        const detail = extractOpenRouterErrorDetail(data, response.status);
+        if (detail.isSystemRoleUnsupported) {
+          const retryRemaining = totalBudgetMs - (Date.now() - startedAt);
+          if (retryRemaining > 1200) {
+            ({ response, data } = await invokeOnce(
+              candidateModel,
+              mergeSystemIntoUserMessages(args.messages),
+              Math.min(args.timeoutMs, retryRemaining - 150)
+            ));
+          }
+        }
+      }
+
+      const choices = Array.isArray(data.choices) ? data.choices : [];
+      // OpenRouter can return HTTP 200 with an embedded `error` object or empty choices
+      if (response.ok && !data.error && choices.length > 0) {
         return {
           ok: true,
           status: response.status,
@@ -210,20 +367,21 @@ async function callOpenRouterWithFallback(args: {
         };
       }
 
-      lastStatus = response.status;
+      lastStatus = response.ok ? 502 : response.status;
       lastData = data;
-      const errObj = data.error as Record<string, unknown> | undefined;
-      lastError =
-        typeof errObj?.message === 'string' ? errObj.message : `OpenRouter HTTP ${response.status}`;
+      const detail = extractOpenRouterErrorDetail(data, lastStatus);
+      lastError = detail.message;
+      lastIsDataPolicy = detail.isDataPolicy;
 
-      // Stop immediately on invalid/unauthorized API key or insufficient account credits
-      if (response.status === 401 || response.status === 402 || response.status === 403) {
+      // Stop immediately on invalid API key, missing credits, or OpenRouter privacy policy block
+      if (response.status === 401 || response.status === 402 || response.status === 403 || detail.isDataPolicy) {
         return {
           ok: false,
-          status: response.status,
+          status: lastStatus,
           data,
           modelUsed: candidateModel,
           error: lastError,
+          isDataPolicy: detail.isDataPolicy,
         };
       }
     } catch (err) {
@@ -238,6 +396,7 @@ async function callOpenRouterWithFallback(args: {
     data: lastData,
     modelUsed: args.requestedModel,
     error: lastError,
+    isDataPolicy: lastIsDataPolicy,
   };
 }
 
@@ -635,25 +794,50 @@ export async function handleOpenRouterTest(params: {
   const requestedModel =
     typeof params.body?.model === 'string' && /^[a-zA-Z0-9/:._-]{3,120}$/.test(params.body.model)
       ? params.body.model
-      : 'google/gemma-4-31b-it:free';
+      : 'openrouter/free';
 
   if (!apiKey) {
     return { status: 400, body: { ok: false, error: 'Please provide an OpenRouter API key.' } };
   }
 
   const startedAt = Date.now();
+  const totalBudgetMs = params.maxBudgetMs ?? 12000;
+
+  // Step 1: Verify the API key directly against OpenRouter /api/v1/key first
+  const keyCheck = await verifyOpenRouterKey(apiKey);
+  if (keyCheck.checked && !keyCheck.valid && (keyCheck.status === 401 || keyCheck.status === 403)) {
+    return {
+      status: keyCheck.status,
+      body: { ok: false, error: keyCheck.error || 'Invalid OpenRouter API key.' },
+    };
+  }
+
+  // Step 2: Probe live inference starting with openrouter/free + provider-diversified fallbacks
+  const remainingBudget = Math.max(3000, totalBudgetMs - (Date.now() - startedAt));
   const result = await callOpenRouterWithFallback({
     apiKey,
     requestedModel,
     messages: [{ role: 'user', content: 'Reply with OK in one word.' }],
-    maxTokens: 16,
-    temperature: 0,
-    timeoutMs: 8000,
-    maxBudgetMs: params.maxBudgetMs ?? 12000,
+    maxTokens: 32,
+    temperature: 0.2,
+    timeoutMs: 3200,
+    maxBudgetMs: remainingBudget,
     refererUrl: params.refererUrl,
   });
 
   if (!result.ok) {
+    if (keyCheck.valid && !result.isDataPolicy && result.status !== 401 && result.status !== 402 && result.status !== 403) {
+      return {
+        status: 200,
+        body: {
+          ok: true,
+          keyVerifiedOnly: true,
+          model: 'openrouter/free',
+          warning: `Key authenticated with OpenRouter, though free chat providers are temporarily busy (${result.error}). Ready to save.`,
+          latencyMs: Date.now() - startedAt,
+        },
+      };
+    }
     return { status: result.status, body: { ok: false, error: result.error } };
   }
 

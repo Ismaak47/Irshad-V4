@@ -13,9 +13,45 @@ export const WATCHED_SYMBOLS: TradingSymbol[] = [
 
 export const FREE_OPENROUTER_MODELS: OpenRouterModelOption[] = [
   {
+    id: 'openrouter/free',
+    label: 'OpenRouter Free Router (Auto)',
+    provider: 'OpenRouter',
+    isFree: true,
+  },
+  {
+    id: 'nvidia/nemotron-3.5-lightning:free',
+    label: 'Nemotron 3.5 Lightning (Free)',
+    provider: 'NVIDIA',
+    isFree: true,
+  },
+  {
     id: 'google/gemma-4-31b-it:free',
     label: 'Gemma 4 31B (Free)',
     provider: 'Google',
+    isFree: true,
+  },
+  {
+    id: 'meta/muse-ember-1.1:free',
+    label: 'Meta Muse Ember 1.1 (Free)',
+    provider: 'Meta',
+    isFree: true,
+  },
+  {
+    id: 'recursive/flint-v1.1:free',
+    label: 'Recursive Flint v1.1 (Free)',
+    provider: 'Recursive',
+    isFree: true,
+  },
+  {
+    id: 'liquid/lfm-3-1.7b:free',
+    label: 'LiquidAI LFM3 1.7B (Free)',
+    provider: 'LiquidAI',
+    isFree: true,
+  },
+  {
+    id: 'particle-ai/particle-1:free',
+    label: 'Particle-1 (Free)',
+    provider: 'Particle-AI',
     isFree: true,
   },
   {
@@ -37,45 +73,15 @@ export const FREE_OPENROUTER_MODELS: OpenRouterModelOption[] = [
     isFree: true,
   },
   {
-    id: 'nvidia/nemotron-3.5-lightning:free',
-    label: 'Nemotron 3.5 Lightning (Free)',
-    provider: 'NVIDIA',
-    isFree: true,
-  },
-  {
     id: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free',
     label: 'Nemotron 3 Nano Omni 30B (Free)',
     provider: 'NVIDIA',
     isFree: true,
   },
   {
-    id: 'baidu/ernie-5.5-flash-preview:free',
-    label: 'ERNIE 5.5 Flash Preview (Free)',
-    provider: 'Baidu',
-    isFree: true,
-  },
-  {
-    id: 'recursive/flint-v1.0:free',
-    label: 'Recursive Flint v1.0 (Free)',
-    provider: 'Recursive',
-    isFree: true,
-  },
-  {
-    id: 'liquid/lfm-3-1.7b:free',
-    label: 'LiquidAI LFM3 1.7B (Free)',
-    provider: 'LiquidAI',
-    isFree: true,
-  },
-  {
     id: 'scaledown/toolcall:free',
     label: 'ScaleDown Toolcall (Free)',
     provider: 'ScaleDown',
-    isFree: true,
-  },
-  {
-    id: 'openrouter/free',
-    label: 'OpenRouter Free Router (Auto)',
-    provider: 'OpenRouter',
     isFree: true,
   },
 ];
@@ -181,7 +187,7 @@ export const TRADING_AGENTS: AgentProfile[] = [
     strategyStyle: 'Waits patiently for confirmed liquidity sweeps with protective stop-losses before acting.',
     systemDirective:
       'You are Pulse-06, Liquidity Strategist on Irshad V4. Protect capital first: never chase mid-range chop on XRPUSDT. Trade ONLY confirmed high-probability swing liquidity sweeps with protective hard stop-loss and >= 1:2.5 R:R; output HOLD immediately when signals are weak.',
-    defaultModel: 'baidu/ernie-5.5-flash-preview:free',
+    defaultModel: 'meta/muse-ember-1.1:free',
     accentHex: '#2DD4BF',
     visorShape: 'dual',
     antennaType: 'twin',
@@ -217,7 +223,7 @@ export const TRADING_AGENTS: AgentProfile[] = [
     strategyStyle: 'Separates genuine trend regimes from sideways chop, halting trades during neutral regimes.',
     systemDirective:
       'You are Chronos-08, Regime Strategist on Irshad V4. Prioritize capital preservation by halting all AVAXUSDT entries during NEUTRAL/choppy regimes (output HOLD). Trade ONLY confirmed directional regimes with EMA9/EMA21 alignment, protective SL, and >= 1:2.5 R:R.',
-    defaultModel: 'recursive/flint-v1.0:free',
+    defaultModel: 'recursive/flint-v1.1:free',
     accentHex: '#FB923C',
     visorShape: 'chevron',
     antennaType: 'fin',
