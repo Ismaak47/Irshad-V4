@@ -10,6 +10,38 @@ interface SettingsModalProps {
   onSaveSettings: (next: ApiSettings) => void;
 }
 
+function stripQuotes(val: string): string {
+  let out = val.trim().replace(/[\r\n\t]+/g, '');
+  while (
+    out.length >= 2 &&
+    ((out.startsWith('"') && out.endsWith('"')) ||
+      (out.startsWith("'") && out.endsWith("'")) ||
+      (out.startsWith('`') && out.endsWith('`')) ||
+      (out.startsWith('\u201c') && out.endsWith('\u201d')) ||
+      (out.startsWith('\u2018') && out.endsWith('\u2019')))
+  ) {
+    out = out.slice(1, -1).trim();
+  }
+  return out;
+}
+
+function cleanOpenRouterKeyInput(val: string): string {
+  let out = stripQuotes(val);
+  out = out.replace(/^OPENROUTER_API_KEY\s*=\s*/i, '');
+  out = stripQuotes(out);
+  out = out.replace(/^Authorization:\s*/i, '');
+  while (/^Bearer\s+/i.test(out)) {
+    out = out.replace(/^Bearer\s+/i, '').trim();
+  }
+  return stripQuotes(out).replace(/\s+/g, '');
+}
+
+function cleanSecretInput(val: string): string {
+  let out = stripQuotes(val);
+  out = out.replace(/^(BINANCE_API_KEY|BINANCE_API_SECRET)\s*=\s*/i, '');
+  return stripQuotes(out).replace(/\s+/g, '');
+}
+
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   isOpen,
   settings,
@@ -51,15 +83,34 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   const handleTestOpenRouter = async () => {
+    const cleanedKey = cleanOpenRouterKeyInput(draft.openRouterKey);
+    if (cleanedKey !== draft.openRouterKey) {
+      setDraft((prev) => ({ ...prev, openRouterKey: cleanedKey }));
+    }
+
+    if (cleanedKey && (!cleanedKey.startsWith('sk-or-') || cleanedKey.length < 20)) {
+      setOrTestStatus({
+        state: 'error',
+        message: 'Invalid OpenRouter key format. Keys must start with sk-or-v1-... without quotes or "Bearer ".',
+      });
+      return;
+    }
+
+    if (!cleanedKey && !envStatus.hasServerOpenRouterKey) {
+      setOrTestStatus({
+        state: 'error',
+        message: 'Paste your sk-or-v1-... OpenRouter key above first (or configure OPENROUTER_API_KEY on the server).',
+      });
+      return;
+    }
+
     setOrTestStatus({ state: 'testing', message: 'Verifying OpenRouter key...' });
     try {
       const res = await fetch('/api/openrouter/test', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...(draft.openRouterKey.trim()
-            ? { 'x-openrouter-key': draft.openRouterKey.trim() }
-            : {}),
+          ...(cleanedKey ? { 'x-openrouter-key': cleanedKey } : {}),
         },
         body: JSON.stringify({ model: 'openrouter/free' }),
       });
@@ -84,16 +135,23 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           state: 'error',
           message: data.error || 'Could not authenticate with OpenRouter.',
         });
-      } else if (data.keyVerifiedOnly && data.warning) {
-        setOrTestStatus({
-          state: 'ok',
-          message: data.warning,
-        });
       } else {
-        setOrTestStatus({
-          state: 'ok',
-          message: `Connected via ${data.model || 'free model'} (${data.latencyMs}ms).`,
-        });
+        if (cleanedKey) {
+          onSaveSettings({ ...settings, openRouterKey: cleanedKey });
+        }
+        if (data.keyVerifiedOnly && data.warning) {
+          setOrTestStatus({
+            state: 'ok',
+            message: `${data.warning}${cleanedKey ? ' Key applied to this session.' : ''}`,
+          });
+        } else {
+          setOrTestStatus({
+            state: 'ok',
+            message: `Connected via ${data.model || 'free model'} (${data.latencyMs}ms)${
+              cleanedKey ? ' — applied to this session.' : '.'
+            }`,
+          });
+        }
       }
     } catch {
       setOrTestStatus({
@@ -162,9 +220,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     const safeMaxOrder = Math.min(25000, Math.max(0.5, Number(draft.maxTradeUsdt) || 4));
     onSaveSettings({
       ...draft,
-      openRouterKey: draft.openRouterKey.trim(),
-      binanceApiKey: draft.binanceApiKey.trim(),
-      binanceApiSecret: draft.binanceApiSecret.trim(),
+      openRouterKey: cleanOpenRouterKeyInput(draft.openRouterKey),
+      binanceApiKey: cleanSecretInput(draft.binanceApiKey),
+      binanceApiSecret: cleanSecretInput(draft.binanceApiSecret),
       maxTradeUsdt: safeMaxOrder,
       paperStartingBalance: safeStartingBalance,
     });
@@ -250,6 +308,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </a>
                   .
                 </li>
+                <li>
+                  <strong className="text-slate-900">Netlify Hosting Tip:</strong> To launch with OpenRouter already active on load, add <code className="font-mono text-slate-800">OPENROUTER_API_KEY</code> (raw <code className="font-mono text-slate-800">sk-or-v1-...</code> without quotes or <code className="font-mono text-slate-800">Bearer</code>) in Netlify <strong className="text-slate-900">Environment variables</strong> (enable Functions scope) and redeploy.
+                </li>
               </ol>
             </div>
 
@@ -266,7 +327,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     id="openrouter-key-input"
                     type={showOpenRouter ? 'text' : 'password'}
                     value={draft.openRouterKey}
-                    onChange={(e) => setDraft({ ...draft, openRouterKey: e.target.value })}
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      const normalized =
+                        /["'`]|bearer\s|openrouter_api_key\s*=/i.test(raw)
+                          ? cleanOpenRouterKeyInput(raw)
+                          : raw;
+                      setDraft({ ...draft, openRouterKey: normalized });
+                    }}
                     placeholder="sk-or-v1-..."
                     autoComplete="off"
                     className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-3 pr-10 font-mono text-xs text-slate-900 placeholder:text-slate-400 focus:border-sky-600 focus:outline-none"

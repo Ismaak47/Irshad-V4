@@ -30,7 +30,8 @@ async function readJsonBody(req: Request): Promise<Record<string, unknown>> {
 
 export default async function handler(req: Request): Promise<Response> {
   const url = new URL(req.url);
-  const routePath = url.pathname.replace(/^\/\.netlify\/functions\/api/, '/api');
+  const rawPath = url.pathname.replace(/^\/\.netlify\/functions\/api/, '/api');
+  const routePath = rawPath.length > 1 ? rawPath.replace(/\/+$/, '') : rawPath;
   const method = req.method.toUpperCase();
   const refererUrl = req.headers.get('origin') || `${url.protocol}//${url.host}`;
 

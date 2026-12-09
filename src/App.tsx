@@ -66,6 +66,31 @@ const DEFAULT_SETTINGS: ApiSettings = {
   paperStartingBalance: 20,
 };
 
+function cleanHeaderSecret(val: string): string {
+  let out = val.trim().replace(/[\r\n\t]+/g, '');
+  out = out.replace(/^['"`\u201c\u2018]+|['"`\u201d\u2019]+$/g, '');
+  out = out.replace(/^OPENROUTER_API_KEY\s*=\s*/i, '');
+  out = out.replace(/^['"`\u201c\u2018]+|['"`\u201d\u2019]+$/g, '');
+  out = out.replace(/^Authorization:\s*/i, '');
+  while (/^Bearer\s+/i.test(out)) {
+    out = out.replace(/^Bearer\s+/i, '').trim();
+  }
+  return out.replace(/^['"`\u201c\u2018]+|['"`\u201d\u2019]+$/g, '').replace(/\s+/g, '');
+}
+
+async function parseJsonSafe(res: Response): Promise<Record<string, unknown> | null> {
+  const text = await res.text();
+  if (!text.trim()) return null;
+  try {
+    const parsed = JSON.parse(text) as unknown;
+    return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('room');
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
@@ -115,9 +140,9 @@ export default function App() {
   const isTradingHaltedRef = useRef(false);
   const cycleAbortRef = useRef<AbortController | null>(null);
 
-  const hasOpenRouterKey = Boolean(
-    settings.openRouterKey.trim() || envStatus.hasServerOpenRouterKey
-  );
+
+  const cleanUserOrKey = cleanHeaderSecret(settings.openRouterKey);
+  const hasOpenRouterKey = Boolean(cleanUserOrKey || envStatus.hasServerOpenRouterKey);
   const hasBinanceKeys = Boolean(
     (settings.binanceApiKey.trim() && settings.binanceApiSecret.trim()) ||
       envStatus.hasServerBinanceKey
@@ -475,17 +500,19 @@ export default function App() {
             signal,
           });
           if (isTradingHaltedRef.current || signal?.aborted) return;
-          const data = (await res.json()) as {
+          const data = (await parseJsonSafe(res)) as {
             ok?: boolean;
             orderId?: string;
             executedQty?: number;
             cummulativeQuoteQty?: number;
             avgFillPrice?: number;
             error?: string;
-          };
+          } | null;
 
-          if (!res.ok || !data.ok) {
-            setCycleNotice(`Binance order error (${symbol}): ${data.error || 'Rejected by exchange'}`);
+          if (!res.ok || !data?.ok) {
+            setCycleNotice(
+              `Binance order error (${symbol}): ${data?.error || `HTTP ${res.status} rejected by exchange`}`
+            );
             return;
           }
 
@@ -648,7 +675,7 @@ export default function App() {
         setSettings((prev) => (prev.autoCycleSeconds > 0 ? { ...prev, autoCycleSeconds: 0 } : prev));
       }
 
-      let result;
+      let result: ReturnType<typeof runQuantPreviewAnalysis> | undefined;
       if (mode === 'openrouter' && hasOpenRouterKey) {
         const marketSummary = [
           `Symbol: ${ticker.symbol}`,
@@ -683,9 +710,7 @@ export default function App() {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
-              ...(settings.openRouterKey.trim()
-                ? { 'x-openrouter-key': settings.openRouterKey.trim() }
-                : {}),
+              ...(cleanUserOrKey ? { 'x-openrouter-key': cleanUserOrKey } : {}),
             },
             body: JSON.stringify({
               agentName: agent.name,
@@ -706,62 +731,99 @@ export default function App() {
             }));
             return null;
           }
-          const data = (await res.json()) as Record<string, unknown>;
-          if (!res.ok) {
-            setCycleNotice(`OpenRouter (${agent.name}): ${String(data.error || 'Request failed')}`);
-            setAgentStates((prev) => ({
-              ...prev,
-              [agent.id]: { ...prev[agent.id], status: 'idle' },
-            }));
-            return null;
+          const data = await parseJsonSafe(res);
+          if (!res.ok || !data) {
+            const errMsg = String(data?.error || `HTTP ${res.status} request failed`);
+            if (res.status === 401) {
+              if (!cleanUserOrKey) {
+                // Server env OpenRouter key is missing or unauthorized on this host; fall back seamlessly to Quant Engine on Paper Desk
+                setEnvStatus((prev) => ({ ...prev, hasServerOpenRouterKey: false }));
+                setCycleNotice(
+                  'Server OpenRouter key is missing or unauthorized on this host — running Paper Desk with Quant Debate Engine. Add your free sk-or-v1-... key in API Keys & Setup for LLM reasoning.'
+                );
+                result = runQuantPreviewAnalysis(agent, ticker, technicals, debateRef.current, {
+                  startingEquityUsd: capital.startingEquityUsd,
+                  currentEquityUsd: capital.currentEquityUsd,
+                  availableEquityUsd: capital.availableEquityUsd,
+                  activeExposureUsd: capital.activeExposureUsd,
+                  openRiskUsdt: capital.openRiskUsdt,
+                  unrealizedPnlUsd: capital.unrealizedPnlUsd,
+                  openPositionsCount: capital.openPositionsCount,
+                  openSymbols: capital.openSymbols,
+                  consecutiveLosses: capital.consecutiveLosses,
+                  maxTradeUsdt: settings.maxTradeUsdt,
+                  venue: settings.venue,
+                });
+              } else {
+                setCycleNotice(
+                  `OpenRouter authentication failed (${errMsg}). Check your sk-or-v1-... key in API Keys & Setup.`
+                );
+                cycleAbortRef.current?.abort();
+                setAgentStates((prev) => ({
+                  ...prev,
+                  [agent.id]: { ...prev[agent.id], status: 'idle' },
+                }));
+                return null;
+              }
+            } else {
+              setCycleNotice(`OpenRouter (${agent.name}): ${errMsg}`);
+              setAgentStates((prev) => ({
+                ...prev,
+                [agent.id]: { ...prev[agent.id], status: 'idle' },
+              }));
+              return null;
+            }
           }
-          let actionVal = String(data.action) as DebateMessage['proposedAction'];
-          let stanceVal = String(data.stance) as DebateMessage['stance'];
-          let confidenceVal = Number(data.confidence) || 60;
-          let speechVal = String(data.speech || '');
-          let thesisVal = String(data.thesis || '');
 
-          // Enforce local Capital Shield & High-Probability gate even over LLM outputs
-          if (actionVal !== 'HOLD' && (!safety.canOpenNewPosition || !signalHealth.isHighProbability || signalHealth.bias !== actionVal)) {
-            const vetoReason = !safety.canOpenNewPosition ? safety.reason : signalHealth.reason;
-            actionVal = 'HOLD';
-            stanceVal = 'VETO';
-            confidenceVal = Math.min(confidenceVal, 62);
-            speechVal = `CAPITAL SHIELD STAND-DOWN on ${ticker.symbol}: ${vetoReason}`;
-            thesisVal = `Overrode entry to HOLD: ${vetoReason}`;
-          }
+          if (!result && data) {
+            let actionVal = String(data.action) as DebateMessage['proposedAction'];
+            let stanceVal = String(data.stance) as DebateMessage['stance'];
+            let confidenceVal = Number(data.confidence) || 60;
+            let speechVal = String(data.speech || '');
+            let thesisVal = String(data.thesis || '');
 
-          const lvls = computeTradeLevels(
-            ticker.lastPrice,
-            actionVal === 'SELL' ? 'SELL' : 'BUY',
-            Number(data.stopLossPct) || technicals?.dynamicStopPct || 1.2,
-            Number(data.takeProfitPct) || technicals?.asymmetricTpPct || 3.0
-          );
-          const fallbackFrom = typeof data.fallbackFrom === 'string' ? data.fallbackFrom : undefined;
-          const resolvedModel = String(data.modelUsed || model);
-          if (fallbackFrom && resolvedModel !== model) {
-            setCycleNotice(
-              `${agent.name} auto-switched from ${fallbackFrom} to active model ${resolvedModel}.`
+            // Enforce local Capital Shield & High-Probability gate even over LLM outputs
+            if (actionVal !== 'HOLD' && (!safety.canOpenNewPosition || !signalHealth.isHighProbability || signalHealth.bias !== actionVal)) {
+              const vetoReason = !safety.canOpenNewPosition ? safety.reason : signalHealth.reason;
+              actionVal = 'HOLD';
+              stanceVal = 'VETO';
+              confidenceVal = Math.min(confidenceVal, 62);
+              speechVal = `CAPITAL SHIELD STAND-DOWN on ${ticker.symbol}: ${vetoReason}`;
+              thesisVal = `Overrode entry to HOLD: ${vetoReason}`;
+            }
+
+            const lvls = computeTradeLevels(
+              ticker.lastPrice,
+              actionVal === 'SELL' ? 'SELL' : 'BUY',
+              Number(data.stopLossPct) || technicals?.dynamicStopPct || 1.2,
+              Number(data.takeProfitPct) || technicals?.asymmetricTpPct || 3.0
             );
-          }
+            const fallbackFrom = typeof data.fallbackFrom === 'string' ? data.fallbackFrom : undefined;
+            const resolvedModel = String(data.modelUsed || model);
+            if (fallbackFrom && resolvedModel !== model) {
+              setCycleNotice(
+                `${agent.name} auto-switched from ${fallbackFrom} to active model ${resolvedModel}.`
+              );
+            }
 
-          result = {
-            stance: stanceVal,
-            action: actionVal,
-            symbol: (String(data.symbol) as TradingSymbol) || ticker.symbol,
-            triggerType: (String(data.triggerType || 'CONSENSUS') as SetupTrigger),
-            confidence: confidenceVal,
-            notionalPct: actionVal === 'HOLD' ? 0 : Number(data.notionalPct) || 45,
-            stopLossPct: lvls.stopLossPct,
-            takeProfitPct: lvls.takeProfitPct,
-            entryPrice: ticker.lastPrice,
-            stopLossPrice: lvls.stopLossPrice,
-            takeProfitPrice: lvls.takeProfitPrice,
-            riskRewardRatio: lvls.riskRewardRatio,
-            speech: speechVal,
-            thesis: thesisVal,
-            modelUsed: resolvedModel,
-          };
+            result = {
+              stance: stanceVal,
+              action: actionVal,
+              symbol: (String(data.symbol) as TradingSymbol) || ticker.symbol,
+              triggerType: (String(data.triggerType || 'CONSENSUS') as SetupTrigger),
+              confidence: confidenceVal,
+              notionalPct: actionVal === 'HOLD' ? 0 : Number(data.notionalPct) || 45,
+              stopLossPct: lvls.stopLossPct,
+              takeProfitPct: lvls.takeProfitPct,
+              entryPrice: ticker.lastPrice,
+              stopLossPrice: lvls.stopLossPrice,
+              takeProfitPrice: lvls.takeProfitPrice,
+              riskRewardRatio: lvls.riskRewardRatio,
+              speech: speechVal,
+              thesis: thesisVal,
+              modelUsed: resolvedModel,
+            };
+          }
         } catch (err) {
           setAgentStates((prev) => ({
             ...prev,
@@ -801,7 +863,7 @@ export default function App() {
         });
       }
 
-      if (isTradingHaltedRef.current || signal?.aborted) return null;
+      if (isTradingHaltedRef.current || signal?.aborted || !result) return null;
 
       const nextStatus =
         result.stance === 'VETO'
@@ -888,7 +950,7 @@ export default function App() {
       settings.maxTradeUsdt,
       settings.venue,
       hasOpenRouterKey,
-      settings.openRouterKey,
+      cleanUserOrKey,
       executeAgentTrade,
     ]
   );

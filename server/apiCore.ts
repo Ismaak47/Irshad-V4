@@ -70,6 +70,54 @@ function sanitizeSecret(val: string | null | undefined): string {
   return typeof val === 'string' ? val.trim() : '';
 }
 
+function stripWrappingQuotesAndWhitespace(val: string): string {
+  let out = val.trim().replace(/[\r\n\t]+/g, '');
+  while (
+    out.length >= 2 &&
+    ((out.startsWith('"') && out.endsWith('"')) ||
+      (out.startsWith("'") && out.endsWith("'")) ||
+      (out.startsWith('`') && out.endsWith('`')) ||
+      (out.startsWith('\u201c') && out.endsWith('\u201d')) ||
+      (out.startsWith('\u2018') && out.endsWith('\u2019')))
+  ) {
+    out = out.slice(1, -1).trim();
+  }
+  return out;
+}
+
+export function normalizeOpenRouterKey(val: string | null | undefined): string {
+  if (typeof val !== 'string') return '';
+  let out = stripWrappingQuotesAndWhitespace(val);
+  out = out.replace(/^OPENROUTER_API_KEY\s*=\s*/i, '');
+  out = stripWrappingQuotesAndWhitespace(out);
+  out = out.replace(/^Authorization:\s*/i, '');
+  while (/^Bearer\s+/i.test(out)) {
+    out = out.replace(/^Bearer\s+/i, '').trim();
+  }
+  out = stripWrappingQuotesAndWhitespace(out).replace(/\s+/g, '');
+  if (
+    !out ||
+    /^(MY_|YOUR_|REPLACE|EXAMPLE|TEST_KEY|sk-or-v1-\.\.\.)/i.test(out) ||
+    out.includes('...')
+  ) {
+    return '';
+  }
+  return out;
+}
+
+function isValidOpenRouterKeyFormat(key: string): boolean {
+  return key.startsWith('sk-or-') && key.length >= 20;
+}
+
+function normalizeGenericSecret(val: string | null | undefined): string {
+  if (typeof val !== 'string') return '';
+  let out = stripWrappingQuotesAndWhitespace(val);
+  out = out.replace(/^(BINANCE_API_KEY|BINANCE_API_SECRET)\s*=\s*/i, '');
+  out = stripWrappingQuotesAndWhitespace(out).replace(/\s+/g, '');
+  if (!out || /^(MY_|YOUR_|REPLACE|EXAMPLE)/i.test(out)) return '';
+  return out;
+}
+
 function getSafeReferer(refererUrl?: string): string {
   if (refererUrl && /^https?:\/\//i.test(refererUrl)) {
     return refererUrl;
@@ -326,7 +374,22 @@ async function callOpenRouterWithFallback(args: {
       signal: controller.signal,
     });
     clearTimeout(timer);
-    const data = (await response.json()) as Record<string, unknown>;
+    const rawBody = await response.text();
+    let data: Record<string, unknown> = {};
+    if (rawBody.trim()) {
+      try {
+        const parsed = JSON.parse(rawBody) as unknown;
+        if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
+          data = parsed as Record<string, unknown>;
+        }
+      } catch {
+        data = {
+          error: {
+            message: `OpenRouter returned non-JSON response (HTTP ${response.status})`,
+          },
+        };
+      }
+    }
     return { response, data };
   };
 
@@ -731,13 +794,14 @@ export function handleHealth(): ApiResult {
 }
 
 export function handleEnvStatus(): ApiResult {
+  const serverOrKey = normalizeOpenRouterKey(process.env.OPENROUTER_API_KEY);
+  const serverBnKey = normalizeGenericSecret(process.env.BINANCE_API_KEY);
+  const serverBnSecret = normalizeGenericSecret(process.env.BINANCE_API_SECRET);
   return {
     status: 200,
     body: {
-      hasServerOpenRouterKey: Boolean(process.env.OPENROUTER_API_KEY?.trim()),
-      hasServerBinanceKey: Boolean(
-        process.env.BINANCE_API_KEY?.trim() && process.env.BINANCE_API_SECRET?.trim()
-      ),
+      hasServerOpenRouterKey: isValidOpenRouterKeyFormat(serverOrKey),
+      hasServerBinanceKey: Boolean(serverBnKey && serverBnSecret),
     },
   };
 }
@@ -790,14 +854,39 @@ export async function handleOpenRouterTest(params: {
   refererUrl?: string;
   maxBudgetMs?: number;
 }): Promise<ApiResult> {
-  const apiKey = sanitizeSecret(params.apiKeyHeader) || process.env.OPENROUTER_API_KEY?.trim() || '';
+  const rawHeaderKey = sanitizeSecret(params.apiKeyHeader);
+  const cleanedHeaderKey = normalizeOpenRouterKey(rawHeaderKey);
+  const cleanedEnvKey = normalizeOpenRouterKey(process.env.OPENROUTER_API_KEY);
+  const apiKey = cleanedHeaderKey || cleanedEnvKey;
   const requestedModel =
     typeof params.body?.model === 'string' && /^[a-zA-Z0-9/:._-]{3,120}$/.test(params.body.model)
       ? params.body.model
       : 'openrouter/free';
 
+  if (rawHeaderKey && !isValidOpenRouterKeyFormat(cleanedHeaderKey)) {
+    return {
+      status: 401,
+      body: {
+        ok: false,
+        error:
+          'Invalid OpenRouter API key format. Paste only the raw sk-or-v1-... key without quotes or "Bearer ".',
+      },
+    };
+  }
+
   if (!apiKey) {
     return { status: 400, body: { ok: false, error: 'Please provide an OpenRouter API key.' } };
+  }
+
+  if (!isValidOpenRouterKeyFormat(apiKey)) {
+    return {
+      status: 401,
+      body: {
+        ok: false,
+        error:
+          'Server OpenRouter API key has an invalid format. Check OPENROUTER_API_KEY in environment variables (must start with sk-or-v1-... without quotes).',
+      },
+    };
   }
 
   const startedAt = Date.now();
@@ -858,8 +947,23 @@ export async function handleAgentAnalyze(params: {
   refererUrl?: string;
   maxBudgetMs?: number;
 }): Promise<ApiResult> {
-  const apiKey = sanitizeSecret(params.apiKeyHeader) || process.env.OPENROUTER_API_KEY?.trim() || '';
-  if (!apiKey) {
+  const rawHeaderKey = sanitizeSecret(params.apiKeyHeader);
+  const cleanedHeaderKey = normalizeOpenRouterKey(rawHeaderKey);
+  const cleanedEnvKey = normalizeOpenRouterKey(process.env.OPENROUTER_API_KEY);
+  const apiKey = cleanedHeaderKey || cleanedEnvKey;
+
+  if (rawHeaderKey && !isValidOpenRouterKeyFormat(cleanedHeaderKey)) {
+    return {
+      status: 401,
+      body: {
+        code: 'INVALID_OPENROUTER_KEY',
+        error:
+          'Invalid OpenRouter API key format. Paste only the raw sk-or-v1-... key without quotes or "Bearer ".',
+      },
+    };
+  }
+
+  if (!apiKey || !isValidOpenRouterKeyFormat(apiKey)) {
     return {
       status: 401,
       body: {
@@ -922,7 +1026,7 @@ Respond ONLY with a single valid JSON object:
     ],
     maxTokens: 450,
     temperature: 0.3,
-    timeoutMs: params.maxBudgetMs && params.maxBudgetMs <= 10000 ? 8000 : 22000,
+    timeoutMs: params.maxBudgetMs && params.maxBudgetMs <= 10000 ? 4000 : 22000,
     maxBudgetMs: params.maxBudgetMs ?? 25000,
     refererUrl: params.refererUrl,
   });
@@ -1034,9 +1138,11 @@ export async function handleBinanceTest(params: {
   apiSecretHeader?: string | null;
   body: Record<string, unknown>;
 }): Promise<ApiResult> {
-  const apiKey = sanitizeSecret(params.apiKeyHeader) || process.env.BINANCE_API_KEY?.trim() || '';
+  const apiKey =
+    normalizeGenericSecret(params.apiKeyHeader) || normalizeGenericSecret(process.env.BINANCE_API_KEY);
   const apiSecret =
-    sanitizeSecret(params.apiSecretHeader) || process.env.BINANCE_API_SECRET?.trim() || '';
+    normalizeGenericSecret(params.apiSecretHeader) ||
+    normalizeGenericSecret(process.env.BINANCE_API_SECRET);
   const venue = params.body?.venue === 'live' ? 'live' : 'testnet';
 
   if (!apiKey || !apiSecret) {
@@ -1102,9 +1208,11 @@ export async function handleBinanceOrder(params: {
   apiSecretHeader?: string | null;
   body: Record<string, unknown>;
 }): Promise<ApiResult> {
-  const apiKey = sanitizeSecret(params.apiKeyHeader) || process.env.BINANCE_API_KEY?.trim() || '';
+  const apiKey =
+    normalizeGenericSecret(params.apiKeyHeader) || normalizeGenericSecret(process.env.BINANCE_API_KEY);
   const apiSecret =
-    sanitizeSecret(params.apiSecretHeader) || process.env.BINANCE_API_SECRET?.trim() || '';
+    normalizeGenericSecret(params.apiSecretHeader) ||
+    normalizeGenericSecret(process.env.BINANCE_API_SECRET);
 
   const body = params.body;
   const venue = body.venue === 'live' ? 'live' : 'testnet';

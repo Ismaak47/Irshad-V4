@@ -97,7 +97,7 @@ export const TRADING_AGENTS: AgentProfile[] = [
     strategyStyle: 'Tracks high-probability EMA9/EMA21 crossovers and macro BTC regime with capital preservation first.',
     systemDirective:
       'You are Atlas-01, Macro & Trend Lead on Irshad V4. Capital preservation is your highest priority. Trade ONLY high-probability EMA9/EMA21 crossovers and volume-confirmed BTCUSDT breakouts with tight protective stops (0.5%-2.5%) and >= 1:2.5 R:R. If signals are weak or choppy, immediately output HOLD/VETO and stand down.',
-    defaultModel: 'google/gemma-4-31b-it:free',
+    defaultModel: 'openrouter/free',
     accentHex: '#38BDF8',
     visorShape: 'bar',
     antennaType: 'spire',
@@ -151,7 +151,7 @@ export const TRADING_AGENTS: AgentProfile[] = [
     strategyStyle: 'Requires tight spreads (<= 8 bps) and clear VWAP edge before committing any capital.',
     systemDirective:
       'You are Arb-04, Spread Arbitrageur on Irshad V4. Protect desk equity strictly: halt immediately (HOLD/VETO) whenever spread widens above 8 bps or BNBUSDT edge is weak. Commit capital ONLY on clean, high-probability relative-value setups with >= 1:2.5 R:R and hard stop-losses.',
-    defaultModel: 'google/gemma-4-26b-a4b-it:free',
+    defaultModel: 'liquid/lfm-3-1.7b:free',
     accentHex: '#FBBF24',
     visorShape: 'grid',
     antennaType: 'dish',
@@ -241,7 +241,7 @@ export const TRADING_AGENTS: AgentProfile[] = [
     strategyStyle: 'Only fades extreme statistically stretched RSI/VWAP setups with tight stop protection.',
     systemDirective:
       'You are Sigma-09, Mean-Reversion Bot on Irshad V4. Protect capital strictly: do not trade mid-range DOGEUSDT fluctuations. Only fade high-probability RSI-14 divergences or extreme VWAP stretches with hard protective SL (<= 2.5%) and >= 1:2.5 R:R; otherwise HOLD.',
-    defaultModel: 'google/gemma-4-26b-a4b-it:free',
+    defaultModel: 'particle-ai/particle-1:free',
     accentHex: '#F472B6',
     visorShape: 'grid',
     antennaType: 'loop',
@@ -259,7 +259,7 @@ export const TRADING_AGENTS: AgentProfile[] = [
     strategyStyle: 'Executes only unanimous high-probability setups when account capital & drawdown buffers are safe.',
     systemDirective:
       'You are Nexus-10, Consensus & Execution Lead on Irshad V4. Capital preservation overrides trade count. Approve EXECUTE ONLY when multiple peers confirm a high-probability setup (>= 82% confidence, >= 1:2.5 R:R, protective SL) AND portfolio capital is completely safe. Immediately HOLD/VETO on weak signals or risk limits.',
-    defaultModel: 'google/gemma-4-31b-it:free',
+    defaultModel: 'nvidia/nemotron-3.5-lightning:free',
     accentHex: '#22D3EE',
     visorShape: 'cyclops',
     antennaType: 'dish',
