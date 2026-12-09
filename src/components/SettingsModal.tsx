@@ -126,7 +126,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       if (isHtml || !data) {
         setOrTestStatus({
           state: 'error',
-          message: `Backend proxy unavailable (HTTP ${res.status}). Deploy with netlify.toml + netlify/functions/api.mts or run the Node server.`,
+          message: `Backend proxy unavailable (HTTP ${res.status}). Deploy with vercel.json + api/router.ts (Vercel), netlify.toml + netlify/functions/api.mts (Netlify), or run the Node server.`,
         });
         return;
       }
@@ -188,7 +188,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       if (isHtml || !data) {
         setBnTestStatus({
           state: 'error',
-          message: `Backend proxy unavailable (HTTP ${res.status}). Deploy with netlify.toml + netlify/functions/api.mts or run the Node server.`,
+          message: `Backend proxy unavailable (HTTP ${res.status}). Deploy with vercel.json + api/router.ts (Vercel), netlify.toml + netlify/functions/api.mts (Netlify), or run the Node server.`,
         });
         return;
       }
@@ -309,7 +309,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   .
                 </li>
                 <li>
-                  <strong className="text-slate-900">Netlify Hosting Tip:</strong> To launch with OpenRouter already active on load, add <code className="font-mono text-slate-800">OPENROUTER_API_KEY</code> (raw <code className="font-mono text-slate-800">sk-or-v1-...</code> without quotes or <code className="font-mono text-slate-800">Bearer</code>) in Netlify <strong className="text-slate-900">Environment variables</strong> (enable Functions scope) and redeploy.
+                  <strong className="text-slate-900">Vercel / Netlify Hosting Tip:</strong> To launch with OpenRouter already active on load, add <code className="font-mono text-slate-800">OPENROUTER_API_KEY</code> (raw <code className="font-mono text-slate-800">sk-or-v1-...</code> without quotes or <code className="font-mono text-slate-800">Bearer</code>) in your host&apos;s <strong className="text-slate-900">Environment Variables</strong> and redeploy.
                 </li>
               </ol>
             </div>

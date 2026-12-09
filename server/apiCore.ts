@@ -122,7 +122,14 @@ function getSafeReferer(refererUrl?: string): string {
   if (refererUrl && /^https?:\/\//i.test(refererUrl)) {
     return refererUrl;
   }
-  return process.env.URL || process.env.DEPLOY_PRIME_URL || process.env.APP_URL || 'http://localhost:3000';
+  const vercelUrl = process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : '';
+  return (
+    process.env.URL ||
+    process.env.DEPLOY_PRIME_URL ||
+    vercelUrl ||
+    process.env.APP_URL ||
+    'http://localhost:3000'
+  );
 }
 
 function signBinanceQuery(queryString: string, secret: string): string {
